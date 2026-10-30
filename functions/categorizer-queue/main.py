@@ -134,8 +134,8 @@ def pending(agents: Agents, storage: CustomStorage, limit: int, rng: Any = rando
 
 
 @FUNC.handler(method="POST", path="/api/pending-agents")
-def pending_agents(  # pylint: disable=unused-argument
-    request: Request, config: Union[Dict[str, Any], None], logger: Logger
+def pending_agents(
+    request: Request, _config: Union[Dict[str, Any], None], logger: Logger
 ) -> Response:
     """Return the agents still waiting for a category, capped at `limit`."""
     try:

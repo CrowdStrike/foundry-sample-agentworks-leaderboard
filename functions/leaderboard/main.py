@@ -482,8 +482,8 @@ def _clean_judge_result(result: Any) -> Dict[str, Any]:
 # ── handlers ──────────────────────────────────────────────────────────────────
 
 @FUNC.handler(method="GET", path="/api/agents")
-def list_agents(  # pylint: disable=unused-argument,too-many-locals
-    request: Request, config: Union[Dict[str, Any], None], logger: Logger
+def list_agents(  # pylint: disable=too-many-locals
+    request: Request, _config: Union[Dict[str, Any], None], logger: Logger
 ) -> Response:
     """One page of agents with their static scores, stored evaluations, and categories."""
     try:
@@ -536,8 +536,8 @@ def list_agents(  # pylint: disable=unused-argument,too-many-locals
 
 
 @FUNC.handler(method="GET", path="/api/agent-traces")
-def agent_traces(  # pylint: disable=unused-argument
-    request: Request, config: Union[Dict[str, Any], None], logger: Logger
+def agent_traces(
+    request: Request, _config: Union[Dict[str, Any], None], logger: Logger
 ) -> Response:
     """Recent executions for one agent, plus its full static score."""
     agent_id = _query(request, "agent_id")
@@ -566,8 +566,8 @@ def agent_traces(  # pylint: disable=unused-argument
 
 
 @FUNC.handler(method="GET", path="/api/trace")
-def trace(  # pylint: disable=unused-argument,too-many-return-statements
-    request: Request, config: Union[Dict[str, Any], None], logger: Logger
+def trace(  # pylint: disable=too-many-return-statements
+    request: Request, _config: Union[Dict[str, Any], None], logger: Logger
 ) -> Response:
     """Pruned hierarchical span tree for one trace."""
     trace_id = _query(request, "trace_id")
@@ -607,8 +607,8 @@ def trace(  # pylint: disable=unused-argument,too-many-return-statements
 
 
 @FUNC.handler(method="GET", path="/api/evaluation")
-def evaluation(  # pylint: disable=unused-argument
-    request: Request, config: Union[Dict[str, Any], None], logger: Logger
+def evaluation(
+    request: Request, _config: Union[Dict[str, Any], None], logger: Logger
 ) -> Response:
     """Full stored evaluation for one agent (composite verdict + per-judge results). The list
     endpoint omits these to stay small; the detail drawer fetches them here on open."""
@@ -624,8 +624,8 @@ def evaluation(  # pylint: disable=unused-argument
 
 
 @FUNC.handler(method="GET", path="/api/models")
-def list_models(  # pylint: disable=unused-argument
-    request: Request, config: Union[Dict[str, Any], None], logger: Logger
+def list_models(
+    _request: Request, _config: Union[Dict[str, Any], None], logger: Logger
 ) -> Response:
     """Model IDs the CID offers, for choosing `ai.agents[].model` in manifest.yml."""
     try:
@@ -651,8 +651,8 @@ def _load_target(ctx: Context, request: Request) -> Tuple[Optional[Dict[str, Any
 
 
 @FUNC.handler(method="POST", path="/api/evaluate")
-def evaluate(  # pylint: disable=unused-argument,too-many-locals
-    request: Request, config: Union[Dict[str, Any], None], logger: Logger
+def evaluate(  # pylint: disable=too-many-locals
+    request: Request, _config: Union[Dict[str, Any], None], logger: Logger
 ) -> Response:
     """Invoke every judge agent and store the composite and per-judge verdicts."""
     try:
@@ -735,8 +735,8 @@ def evaluate(  # pylint: disable=unused-argument,too-many-locals
 
 
 @FUNC.handler(method="POST", path="/api/categorize")
-def categorize(  # pylint: disable=unused-argument,too-many-return-statements
-    request: Request, config: Union[Dict[str, Any], None], logger: Logger
+def categorize(  # pylint: disable=too-many-return-statements
+    request: Request, _config: Union[Dict[str, Any], None], logger: Logger
 ) -> Response:
     """Invoke the Categorizer agent and return the category it stored with its collection tool.
 
