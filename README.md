@@ -11,14 +11,14 @@ This app is one of several App Templates included in Foundry that you can use to
 
 ## Description
 
-The AgentWorks Leaderboard scores the Charlotte AI AgentWorks agents in your CID so you can see which ones are worth relying on. Every agent gets a static quality score from its configuration and execution history. A panel of three judge agents, each on a different model provider (Anthropic, OpenAI, and NVIDIA), rates each agent's security value against a shared rubric, and the weighted mean becomes its judge score. A fourth agent sorts agents into security workflow categories for a Sankey view, and a daily workflow categorizes new agents on its own.
+The AgentWorks Leaderboard ranks the Charlotte AI AgentWorks agents in a CID. Each agent gets a static score from its configuration and execution history. Three judge agents on different model providers (Anthropic, OpenAI, and NVIDIA) score its security value against a shared rubric knowledge base, and a fourth agent sorts agents into categories for a Sankey view. A daily Falcon Fusion workflow categorizes new agents.
 
-The app shows how to ship AI agents and knowledge bases as part of a Falcon Foundry app: agents with pinned models and structured output, a knowledge base the judges share, a function that invokes agents through FalconPy, and a Falcon Fusion workflow that calls the app's own agent.
+Installing and using the app is covered in [app_docs/README.md](app_docs/README.md), which the Falcon console shows under **App docs**.
 
 ## Prerequisites
 
 * The Foundry CLI 2.1.0 or later (instructions below).
-* A CID with Charlotte AI AgentWorks enabled, and the judge models available in it (see [Judge models](#judge-models)).
+* A CID with Charlotte AI AgentWorks enabled and the judge models available (see [Judge models](#judge-models)).
 * Python 3.14+ (needed if modifying the app's functions). See [Python For Beginners](https://www.python.org/about/gettingstarted/) for installation instructions.
 
 ### Install the Foundry CLI
@@ -84,34 +84,23 @@ Once the deployment has finished, you can release the app:
 foundry apps release
 ```
 
-Next, go to **Foundry** > **App catalog**, find your app, and install it. The dashboard then appears in the Falcon navigation as **AgentWorks Leaderboard**, and the app's four agents appear in **Charlotte AI** > **AgentWorks**. Go to **Falcon Fusion SOAR** > **Workflows** to see the scheduled categorize workflow. Using the app is covered in [app_docs/README.md](app_docs/README.md), which the Falcon console shows under **App docs**.
+Next, go to **Foundry** > **App catalog**, find your app, and install it.
 
-If your CID has no agents of its own yet, the leaderboard has nothing to rank. [Trying it in a CID with no agents](app_docs/README.md#trying-it-in-a-cid-with-no-agents) has four sample agents to create first.
-
-### The manifest is committed without IDs
-
-Like the `foundry-sample-*` repos, `manifest.yml` is committed with empty `app_id` and artifact `id` values, so it deploys into any CID. `foundry apps deploy` fills those IDs into your local copy for the cloud you deployed to. Don't commit the filled-in copy; blank the IDs again before committing manifest changes:
+`manifest.yml` is committed without `app_id` and artifact `id` values so it deploys to any CID. Deploying fills them in locally, so blank them before you commit:
 
 ```bash
 yq -i '(.. | select(has("id")).id) |= "" | .app_id = ""' manifest.yml
 ```
 
-Deploying to a different cloud reuses the same file: blank the IDs, switch profiles with `foundry profile activate`, and deploy again.
-
 ### Judge models
 
-The judges are pinned to `bedrock.claude-5-sonnet`, `openai.gpt-5.5`, and `bedrock.nemotron-super-3-120b`, and the Categorizer runs on `openai.gpt-5.5` because it uses `json_with_schema`. Model IDs differ by CID, and deploy fails with `model <id> is not available` when one is missing (EU-1 has no NVIDIA model, for example). Before deploying somewhere new, list the models and change `ai.agents[].model` in `manifest.yml` if needed. The CLI can't set an agent's `model` or `tools`, so those are edited in the manifest.
+The agents are pinned to `bedrock.claude-5-sonnet`, `openai.gpt-5.5`, and `bedrock.nemotron-super-3-120b`. Deploy fails with `model <id> is not available` when a CID lacks one (EU-1 has no NVIDIA model, for example). List the models a CID offers and change `ai.agents[].model` in `manifest.yml`:
 
 ```bash
 foundry functions exec --function leaderboard --handler list_models --no-prompt
-# → {"models": ["bedrock.claude-4-6-sonnet", ...], "default_model_id": "..."}
 ```
 
-Models from an installed LLM Provider app show up in the same list with a provider prefix. After install, a judge's model can also be changed in **Charlotte AI > AgentWorks** by editing and republishing that agent.
-
 ## About this sample app
-
-### Architecture
 
 ```mermaid
 flowchart TD
@@ -143,129 +132,34 @@ flowchart TD
     style Wf fill:#fff3e0,stroke:#e65100,stroke-width:2px,color:#000,font-size:14px
 ```
 
-The three judges share the `Leaderboard Judging Rubric` knowledge base. It defines the four scoring dimensions, the 1-5 scale, how the total is derived, and what the verdict should say. Each judge's system prompt only covers its role, the request, and the reply shape, so changing how agents are judged means editing `knowledge-bases/Leaderboard_Judging_Rubric/judging-rubric.md`.
+Things that will bite you when you change it:
 
-`aw_client.py` calls the AgentWorks (`/agentic-studio`) API with the app's own token through FalconPy's `Agents`, `Spans`, `AgentVersions`, `Models`, and `AgentInvocation` classes. The handler builds the client with no arguments, which is how Foundry context auth works, and the manifest declares the `charlotte-ai-agent-definition` read and write scopes.
+- The judging rubric lives in `knowledge-bases/Leaderboard_Judging_Rubric/judging-rubric.md`, not in the judges' system prompts.
+- An agent with `output_format: json_with_schema` needs a file named exactly `output_schema.json`, because deploy ignores the manifest's `output_schema:` value. Claude and Nemotron don't support structured output, so those judges use plain `json`.
+- Agent tools are `<type>:<alias>`, like `action:collections.leaderboard_categories.CreateObject`. Without `action:`, deploy fails with a bare 500.
+- In the workflow, an agent action's outputs follow the agent's output format: the category is `${data['categorize_agent.category']}`, not `.response`. A bad reference deploys fine, then the install fails with no detail.
+- A function called from a workflow needs `--wf-expose` and both schemas when it's created, which is why `categorizer-queue` is its own function.
+- Function responses must stay under 120 KB, so `list_agents` pages and `trace` trims at 110 KB.
 
-The Categorizer and the OpenAI judge use `json_with_schema`, so AgentWorks checks their replies against the `output_schema.json` next to each system prompt. The file has to have that exact name. Deploy ignores the manifest's `output_schema:` value, so any other name passes `foundry apps validate` and then fails deploy with `output schema is required when using JSON format`. The model also has to support structured output. `bedrock.claude-5-sonnet` and `bedrock.nemotron-super-3-120b` don't, so the Anthropic and NVIDIA judges use plain `json` with the shape described in the prompt. The function validates every reply either way.
+Tunables (judge weights, scoring overrides, credit limit, pinned agent IDs) live in the `judge_agents` record of the `leaderboard_settings` collection. `DEFAULT_CONFIG` in `functions/leaderboard/scoring.py` lists the scoring keys.
 
-### Project structure
-
-```text
-manifest.yml                       app definition; docs block points at app_docs/
-app_docs/                          in-console documentation for installers and users
-agents/AgentWorks_Leaderboard_Judge__*/      one directory per judge: system_prompt.txt (role + JSON shape)
-agents/AgentWorks_Leaderboard_Categorizer/   system_prompt.txt (taxonomy + JSON shape), output_schema.json
-knowledge-bases/Leaderboard_Judging_Rubric/  judging-rubric.md, the rubric all three judges share
-collections/leaderboard_evaluations.json     one record per agent: composite + per-judge scores and verdicts
-collections/leaderboard_categories.json      one record per agent: the Categorizer's category
-collections/leaderboard_settings.json        single record: judge panel, scoring overrides, credit limit, agent IDs
-workflows/categorize_workflow.yml            daily workflow that categorizes agents without a category
-functions/categorizer-queue/                 workflow action: agents without a category, with the Categorizer's input
-functions/leaderboard/main.py                the UI's handlers
-functions/leaderboard/aw_client.py           AgentWorks API client: FalconPy calls, paging, span tree
-functions/leaderboard/scoring.py             static score
-functions/leaderboard/tests/                 pytest unit tests (no network)
-ui/pages/leaderboard/src/index.html          the dashboard (single file, ~2,000 lines)
-ui/pages/leaderboard/src/vendor/             D3 v7 and d3-sankey, vendored
-e2e/                                         Playwright end-to-end tests (see e2e/README.md)
-```
-
-### How it works
-
-`list_agents` fetches every agent ID from `/agentic-studio/queries/agents/v2`, sorts them, and loads details for just the requested page. It skips deleted and archived agents and the app's own four, computes each static score, and merges in the stored judge score and category. Paging over sorted IDs means pages never overlap or skip, even while Evaluate All is changing scores, and the UI does the ranking. The UI asks for 100 IDs at a time, in parallel. A page that would pass 110 KB comes back early with a `next_offset`, which keeps responses under Foundry's 120 KB limit. System prompts, descriptions, score breakdowns, and verdicts stay on the server.
-
-`scoring.py` reproduces the original app's scoring table, with a linear ramp per bucket: execution count 20, tool breadth 20, system prompt 15, version history 15, description 10, knowledge base 10, A2A tool 5, and reasoning 5. A `scoring` object in the settings record overrides the maxima and ramp points without a redeploy (`DEFAULT_CONFIG` lists every key). Like the original, the list view leaves out execution count and version history, because each needs per-agent API calls. Loading an agent's traces fills them in, and the judges always get the full score.
-
-`agent_traces` finds an agent's runs with `attributes.aw_agent.id:'<agent id>'+span_type:'aw_agent'`, and the query's total is the execution count. Root spans carry the agent ID in `aw_agent.id` but no version ID, so runs can't be counted per version. For the three most recent runs, it reads `aw_agent.invocation_status` from the `aw_agent_response` span to mark each one pass, fail, or running. `trace` fetches every span in a trace, links them by `parent_span_id`, and trims the deepest levels if the result would pass 110 KB, returning `truncated: true` with shown and total counts.
-
-`evaluate` builds the same user message the original app sent to Claude and invokes every enabled judge at once. Each invocation has a 90-second deadline and a credit limit, and is polled every two seconds. Its JSON reply is parsed and clamped. The composite is the weighted mean of the judges that answered (weight 0 mutes a judge), and a judge that fails is recorded with its error without sinking the rest. The record in `leaderboard_evaluations` holds `total_score`, `scores`, `verdict`, and a `judges` map with each result. `categorize` works the same way with the Categorizer, which writes its own record to `leaderboard_categories`, and the handler checks the reply against the taxonomy before returning it. Handlers run synchronously, so `max_exec_duration_seconds` is 120. Evaluate All runs eight agents at a time, so at most 24 invocations are in flight (Foundry allows 100).
-
-Judge IDs are looked up once by exact published name and cached in the settings record. Agent names aren't unique, and deleted agents' published versions still show up, so a match only counts if the agent isn't deleted and came from a Falcon Foundry app (`attribution.origin: foundry`). If a name still matches more than one agent, the lookup refuses to guess, and you can pin the right ID in `agent_ids`. A cached ID that stops working is dropped and looked up again on the next evaluation.
-
-Each agent has one object in `leaderboard_evaluations` and one in `leaderboard_categories`, keyed by agent ID, so concurrent evaluations can't overwrite each other. `list_agents` reads each page's records with a small thread pool. `leaderboard_settings` holds a single `judge_agents` object with the cached IDs and tunables.
-
-#### The daily categorize workflow
-
-`AgentWorks Leaderboard Categorize New Agents` runs at 06:00 UTC, so the Sankey view fills in without anyone clicking **Categorize All**. It calls `categorizer-queue`, which returns up to 25 uncategorized agents with the message the Categorizer expects, and loops over them. Each pass calls the Categorizer through the app's agent action, `ai_agents.AgentWorks Leaderboard Categorizer`, and the Categorizer saves the category itself with a collection tool.
-
-Watch for three things if you change it:
-
-- An agent action's outputs depend on the agent's output format. With `json_with_schema` you get the schema's fields (the category is `${data['categorize_agent.category']}`, not `.response`), and other formats give a single `response` string. A reference to an output that doesn't exist deploys fine, then makes the app install fail with no detail. To see the real keys, open the workflow in App builder, click **Edit**, and check the **Workflow data** panel; clicking a pill copies its expression.
-- The loop only runs because `find_pending` lists it under `next:`. Without that, it deploys but never runs.
-- A function that a workflow calls needs `--wf-expose` and both schemas when it's created. A handler added to an existing function gets no schemas, which is why the queue is its own function.
-
-#### The Categorizer's collection tool
-
-`leaderboard_categories` is exposed to agents with `--agent-tools-expose` (`agent_tools_integration: exposed: true` in the manifest), and the Categorizer's `tools` list names the operation it can call:
-
-```yaml
-tools:
-    - action:collections.leaderboard_categories.CreateObject
-```
-
-Each entry is `<type>:<alias>`, where the type is `action` and the alias is `collections.<collection>.<operation>`. Without the `action:` prefix, deploy fails with a bare 500. The tool takes `collection_name`, `key`, and `body`. The system prompt tells the Categorizer to use the agent's ID as the key, which is how `categorizer-queue` knows to skip agents that already have a category. CreateObject replaces an object with the same key, so categorizing an agent again is safe. Each call shows up in the Categorizer's AgentWorks trace as a `tool` span with its input and a `tool_response` span with the stored key.
-
-### Configuration
-
-| Where | Field | Default | Purpose |
-|---|---|---|---|
-| `manifest.yml` `ai.agents[].model` | model ID | pinned per agent (the Categorizer on `openai.gpt-5.5`, which supports `json_with_schema`) | Model each agent runs on |
-| `leaderboard_settings` / `judge_agents` | `judges` | the three shipped judges, weight 1 | Panel: `[{key, name, weight, enabled}]`; `name` is the exact published agent name |
-| `leaderboard_settings` / `judge_agents` | `scoring` | `DEFAULT_CONFIG` | `{max: {...}, full: {...}}` overrides for the static score |
-| `leaderboard_settings` / `judge_agents` | `credit_cents_limit` | 100 | Charlotte AI credit cap per invocation (the API requires at least 100) |
-| `leaderboard_settings` / `judge_agents` | `agent_ids` | resolved on first use | App agent IDs keyed by exact agent name; set one by hand to pin it |
-| `functions/leaderboard/main.py` | `POLL_BUDGET_S`, `RESPONSE_BUDGET_BYTES`, `DEFAULT_PAGE` | 100 s, 110 KB, 100 | Timeouts and payload limits |
-
-### Local development
+## Development
 
 ```bash
-# unit tests (pure Python, no network)
+# unit tests, one run per function
 uv venv --python 3.14 .venv && uv pip install --python .venv/bin/python -r functions/leaderboard/requirements.txt pytest==9.0.2
-for f in leaderboard categorizer-queue; do .venv/bin/python -m pytest functions/$f/tests -q; done   # one run per function: each imports its own main.py
+for f in leaderboard categorizer-queue; do .venv/bin/python -m pytest functions/$f/tests -q; done
 
-# run the deployed function's handlers from the CLI (deploy first; exec runs the deployed artifact)
+# call a deployed handler
 foundry functions exec --function leaderboard --handler list_agents --query 'limit=5' --no-prompt
-foundry functions exec --function leaderboard --handler agent_traces --query 'agent_id=<id>' --no-prompt
-foundry functions exec --function leaderboard --handler evaluate '{"agent_id": "<id>"}' --no-prompt
-foundry functions logs <exec-id>          # logs arrive a few minutes after execution
 
-# serve the UI locally against the deployed backend
+# serve the UI against the deployed backend
 foundry ui run
 ```
 
-Redeploy with `foundry apps deploy --no-prompt --change-type Patch --change-log "..."`, then `foundry apps release`; a Patch release updates the installed app in place. The CLI only reports Successful or Failed; the reason for a failure is behind **Show errors** on the app's page in App manager.
+Redeploy with `foundry apps deploy --change-type Patch`, then `foundry apps release`. If a deploy fails, the reason is under **Show errors** on the app's page in App manager.
 
-### Troubleshooting
-
-- A collection write fails schema validation after a schema change: existing collections keep the schema they were created with. Both shipped schemas allow additional properties for that reason; a breaking change needs a new collection name.
-- `model <id> is not available` at deploy: the CID lacks one of the pinned judge models. Set `ai.agents[].model` to an available ID and redeploy. If the failed deploy left the agent registered with the old model, remove that agent from the manifest, redeploy, then add it back.
-- A judge shows "unavailable" in the drawer: its agent is unpublished, was deleted in AgentWorks, or timed out. The composite uses the judges that answered.
-- `output schema is required when using JSON format` at deploy: an agent's schema file is not named `output_schema.json`. Rename it and update `output_schema:` in the manifest.
-- `model <id> does not support structured output` at deploy: that model cannot use `json_with_schema`. Switch the agent to `output_format: json`, or pick a model that supports structured output.
-- `foundry functions exec` refuses to run: files under `functions/` differ from the deployed version, including ignored paths such as `tests/` and `__pycache__/`. Deploy, or pass `--ignore-deploy-warning`.
-- `foundry functions exec` says `multiple functions found`: pass `--function leaderboard` (or `categorizer-queue`).
-- The App catalog says **Install failed**, or **Settings update failed** after a patch release, with no detail: a workflow references an action output that doesn't exist. Open the workflow in App builder, click **Edit**, and compare each `${data['...']}` reference with the **Workflow data** panel.
-- `foundry apps validate` says `deployment is currently in progress`: wait for `foundry apps list-deployments` to settle.
-
-### Querying the same data from Claude
-
-The Falcon console hosts a CrowdStrike MCP server that exposes the same AgentWorks data to Claude and other MCP clients, so this sample leaves out the original project's instructions for running falcon-mcp locally. The Charlotte AI documentation in the console explains how to connect.
-
-## End-to-End Testing
-
-The Playwright tests in `e2e/` install the app, open the leaderboard, and check its stats, panels, name filter, and agent detail drawer. They also confirm the categorize workflow was provisioned, then uninstall the app. They never evaluate or categorize agents, so a run doesn't spend Charlotte AI credits.
-
-```bash
-cd e2e
-npm ci
-npx playwright install chromium
-cp .env.sample .env
-# Edit .env with your Falcon credentials
-npm test
-```
-
-See [e2e/README.md](e2e/README.md) for more details.
+The Playwright tests in `e2e/` don't evaluate or categorize agents, so they don't spend Charlotte AI credits. See [e2e/README.md](e2e/README.md) to run them.
 
 ## Credits
 
