@@ -1,0 +1,82 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Leaderboard settings",
+  "description": "Tunables for the AgentWorks Leaderboard. Single record keyed 'judge_agents'.",
+  "type": "object",
+  "additionalProperties": true,
+  "properties": {
+    "credit_cents_limit": {
+      "type": "integer",
+      "minimum": 100,
+      "maximum": 10000,
+      "description": "Charlotte AI credit cap per invocation in cents; the API requires at least 100"
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "agent_ids": {
+      "type": "object",
+      "description": "Resolved app agent IDs keyed by exact agent name; set one by hand to pin it when a name is ambiguous",
+      "additionalProperties": {
+        "type": "string",
+        "maxLength": 100
+      }
+    },
+    "judges": {
+      "type": "array",
+      "description": "Judge panel; overrides the default shipped with the app",
+      "maxItems": 10,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "key",
+          "name"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Exact published agent name in AgentWorks"
+          },
+          "weight": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "scoring": {
+      "type": "object",
+      "description": "Static score overrides; see functions/leaderboard/scoring.py DEFAULT_CONFIG",
+      "additionalProperties": false,
+      "properties": {
+        "max": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          }
+        },
+        "full": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100000
+          }
+        }
+      }
+    }
+  }
+}

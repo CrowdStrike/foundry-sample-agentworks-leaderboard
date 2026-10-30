@@ -1,0 +1,2025 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AgentWorks Leaderboard</title>
+<script type="importmap">
+  { "imports": { "@crowdstrike/foundry-js": "./vendor/foundry-js-0.22.0.js" } }
+</script>
+<script>
+  // Resolved by the module below once foundry-js is connected to the console.
+  window.falconReady = new Promise((resolve, reject) => { window.__falconResolve = resolve; window.__falconReject = reject; });
+</script>
+<script type="module">
+  import FalconApi from '@crowdstrike/foundry-js';
+  try {
+    const falcon = new FalconApi();
+    await falcon.connect();
+    window.__falconResolve(falcon);
+  } catch (e) { window.__falconReject(e); }
+</script>
+<style>
+  :root {
+    --bg:      #0d0f18; --surface: #141620; --surface2: #1c1f2e;
+    --border:  #252839; --border2: #2e3246;
+    --accent:  #e8542a; --accent2: #ff6b42;
+    --text:    #e2e8f0; --text2: #a0aec0; --text3: #64748b;
+    --red:     #ef4444; --amber: #f59e0b; --blue: #3b82f6; --green: #22c55e; --yellow: #eab308;
+    --purple:  #8b5cf6; --orange: #f97316; --teal: #06b6d4; --gray: #6b7280;
+    --font:    'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    --mono:    'JetBrains Mono', 'Fira Code', monospace;
+  }
+  :root[data-theme="light"] {
+    --bg:      #f4f5f7; --surface: #ffffff; --surface2: #eef0f4;
+    --border:  #e0e3e9; --border2: #d3d7df;
+    --accent:  #e8542a; --accent2: #d6491f;
+    --text:    #1a202c; --text2: #4a5568; --text3: #94a0b3;
+    --red:     #dc2626; --amber: #d97706; --blue: #2563eb; --green: #16a34a; --yellow: #eab308;
+    --purple:  #7c3aed; --orange: #ea580c; --teal: #0891b2; --gray: #6b7280;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: var(--font);
+         font-size: 16px; line-height: 1.5; overflow-x: hidden; transition: background .15s, color .15s; }
+
+  /* ── layout ── */
+  .shell   { display: flex; flex-direction: column; min-height: 100vh; }
+  .header  { display: flex; align-items: center; gap: 14px; padding: 16px 28px;
+              background: var(--surface); border-bottom: 1px solid var(--border);
+              flex-shrink: 0; }
+  .stats   { display: grid; grid-template-columns: repeat(4,1fr); gap: 1px;
+              background: var(--border); border-bottom: 1px solid var(--border); flex-shrink: 0; }
+  .main    { display: flex; flex: 1; }
+  .table-wrap { flex: 1; }
+  .loading-overlay { display: none; flex-direction: column; align-items: center; justify-content: center;
+                      gap: 14px; padding: 72px 20px; min-height: 320px; }
+  .loading-overlay.show { display: flex; }
+  .loading-spinner { width: 44px; height: 44px; border: 4px solid var(--border2);
+                      border-top-color: var(--accent); border-radius: 50%; animation: lspin .8s linear infinite; }
+  .loading-text { color: var(--text2); font-size: 15px; font-weight: 600; }
+  @keyframes lspin { to { transform: rotate(360deg); } }
+  .detail  { width: 420px; background: var(--surface); border-left: 1px solid var(--border);
+              flex-shrink: 0; display: none;
+              position: sticky; top: 0; align-self: flex-start;
+              max-height: 100vh; overflow-y: auto; }
+
+  /* ── header ── */
+  .logo    { font-size: 24px; font-weight: 800; letter-spacing: -.5px;
+              color: var(--text); white-space: nowrap; }
+  .logo span { color: var(--accent); }
+  .brand   { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+  .brand:hover .logo { opacity: .85; }
+  .brand-mark { flex-shrink: 0; display: block; }
+  .spacer  { flex: 1; }
+  .icon-btn { padding: 9px 14px; border-radius: 8px; border: 1px solid var(--border2);
+               background: var(--surface2); color: var(--text); cursor: pointer; font-size: 18px;
+               line-height: 1; }
+  .icon-btn:hover { border-color: var(--accent); }
+  .refresh-info { font-size: 13px; color: var(--text3); white-space: nowrap; }
+  .bulk-notice { display: none; position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 50;
+    padding: 10px 16px; border-radius: 8px; border: 1px solid var(--amber); background: var(--surface2);
+    color: var(--text); font-size: 13px; box-shadow: 0 4px 16px rgba(0,0,0,.35); max-width: 90vw; }
+  .bulk-notice.show { display: block; }
+  .pulse { width: 9px; height: 9px; border-radius: 50%; background: var(--green);
+            display: inline-block; margin-right: 5px; }
+  .pulse.loading { background: var(--amber); animation: blink .8s infinite; }
+  .pulse.error { background: var(--red); animation: none; }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.3} }
+  .btn { padding: 9px 18px; border-radius: 8px; border: 1px solid var(--border2);
+          background: var(--surface2); color: var(--text); cursor: pointer;
+          font-size: 14px; font-family: var(--font); transition: border-color .15s;
+          white-space: nowrap; flex-shrink: 0; }
+  .btn:hover { border-color: var(--accent); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.primary:hover { background: var(--accent2); }
+  .btn:disabled { opacity: .4; cursor: default; }
+
+  /* ── filters bar ── */
+  .filters      { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; row-gap: 10px; padding: 12px 28px;
+                   background: var(--surface); border-bottom: 1px solid var(--border); flex-shrink: 0; }
+  .filters-label { font-size: 12px; color: var(--text3); text-transform: uppercase; letter-spacing: .05em;
+                    flex-shrink: 0; }
+  .filters-range-label { font-size: 12px; color: var(--text2); font-family: var(--mono); flex-shrink: 0;
+                          white-space: nowrap; width: 270px;
+                          overflow: hidden; text-overflow: ellipsis; }
+  .filters-count { font-size: 12px; color: var(--text3); flex-shrink: 0; }
+  .creator-filter { width: 170px; min-width: 0; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--border2);
+                     background: var(--surface2); color: var(--text); font-size: 13px; font-family: var(--mono);
+                     flex-shrink: 0; }
+  .creator-filter:focus { outline: none; border-color: var(--accent); }
+  .creator-filter.invalid { border-color: var(--red); }
+  #f-exclude:not(:placeholder-shown) { border-color: var(--red); }
+
+  /* ── time range slider w/ density histogram ── */
+  .time-slider  { position: relative; flex: 1; height: 40px; min-width: 160px; margin: 0 4px; }
+  .ts-hist      { position: absolute; left: 7px; right: 7px; bottom: 14px; height: 20px;
+                   display: flex; align-items: flex-end; gap: 1px; pointer-events: none; }
+  .ts-bar       { flex: 1; background: var(--border2); border-radius: 1px; min-height: 2px; }
+  .ts-bar.in-range { background: var(--accent2); opacity: .55; }
+  .ts-track     { position: absolute; left: 7px; right: 7px; bottom: 8px; height: 3px;
+                   background: var(--border2); border-radius: 2px; }
+  .ts-range     { position: absolute; bottom: 8px; height: 3px; background: var(--accent); border-radius: 2px; }
+  .ts-input     { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 20px; margin: 0;
+                   background: transparent; -webkit-appearance: none; appearance: none; pointer-events: none; }
+  .ts-input::-webkit-slider-runnable-track { background: transparent; }
+  .ts-input::-moz-range-track { background: transparent; }
+  .ts-input::-webkit-slider-thumb { pointer-events: auto; -webkit-appearance: none; appearance: none;
+                   width: 14px; height: 14px; border-radius: 50%; background: var(--accent2);
+                   border: 2px solid var(--surface); cursor: pointer; box-shadow: 0 0 0 1px var(--border2); }
+  .ts-input::-moz-range-thumb { pointer-events: auto; width: 14px; height: 14px; border-radius: 50%;
+                   background: var(--accent2); border: 2px solid var(--surface); cursor: pointer;
+                   box-shadow: 0 0 0 1px var(--border2); }
+
+  /* ── stats bar ── */
+  .stat    { background: var(--surface); padding: 20px 28px; }
+  .stat-v  { font-size: 44px; font-weight: 800; color: var(--text); letter-spacing: -.5px;
+              font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .stat-l  { font-size: 12px; color: var(--text3); margin-top: 4px; text-transform: uppercase; letter-spacing: .08em; font-weight: 600; }
+  .stat-v.top-agent { font-size: 26px; line-height: 1.15; display: -webkit-box;
+                       -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+                       overflow-wrap: anywhere; }
+
+  /* ── insights panel ── */
+  .insights-bar { display: flex; align-items: center; gap: 12px; padding: 10px 28px;
+                   background: var(--surface); border-bottom: 1px solid var(--border); flex-shrink: 0; }
+  .insights-bar .btn { padding: 7px 16px; font-size: 13px; }
+  .insights   { display: none; grid-template-columns: repeat(3, 1fr); gap: 1px;
+                 background: var(--border); border-bottom: 1px solid var(--border); flex-shrink: 0; }
+  .insights.open { display: grid; }
+  .insight-card { background: var(--surface); padding: 18px 22px; display: flex; align-items: center; gap: 18px; }
+  .insight-title { font-size: 12px; color: var(--text3); text-transform: uppercase; letter-spacing: .06em;
+                    margin-bottom: 8px; font-weight: 600; }
+  .insight-legend { font-size: 13px; color: var(--text2); }
+  .insight-legend-row { display: flex; align-items: center; gap: 7px; margin-top: 5px; white-space: nowrap; }
+  .legend-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+  .insight-empty { font-size: 13px; color: var(--text3); }
+
+  /* ── sankey flow panel ── */
+  .sankey-panel { display: none; background: var(--surface); border-bottom: 1px solid var(--border);
+                   padding: 22px 28px; flex-shrink: 0; }
+  .sankey-panel.open { display: block; }
+  .sankey-title { font-size: 12px; color: var(--text3); text-transform: uppercase; letter-spacing: .06em;
+                   font-weight: 600; margin-bottom: 12px; display: flex; align-items: center; gap: 10px; }
+  .sankey-title .btn { text-transform: none; letter-spacing: normal; font-size: 12px; }
+  .sankey-filter-chip { text-transform: none; letter-spacing: normal; font-size: 12px; font-weight: 600;
+                         color: var(--accent); background: color-mix(in srgb, var(--accent) 15%, transparent);
+                         border: 1px solid var(--accent); border-radius: 20px; padding: 4px 10px 4px 12px;
+                         display: none; align-items: center; gap: 6px; cursor: pointer; }
+  .sankey-filter-chip.active { display: inline-flex; }
+  #sankey-svg { width: 100%; height: 720px; display: block; min-height: 720px; }
+  .sankey-node rect { stroke: var(--surface); stroke-width: 1.5px; cursor: pointer; transition: opacity .15s; }
+  .sankey-node rect:hover { opacity: .8; }
+  .sankey-node.active rect { stroke: var(--accent); stroke-width: 3px; }
+  .sankey-node text { font-family: var(--font); font-size: 13px; fill: var(--text); font-weight: 600; }
+  .sankey-node .sankey-node-value { font-size: 11px; fill: var(--text2); font-weight: 600; }
+  .sankey-link { fill: none; opacity: .42; transition: opacity .15s; }
+  .sankey-link:hover { opacity: .8; }
+  .sankey-empty { color: var(--text3); font-size: 13px; padding: 30px; text-align: center; }
+
+  /* ── top-3 podium ── */
+  .podium      { display: none; grid-template-columns: repeat(3, 1fr); gap: 1px;
+                  background: var(--border); border-bottom: 1px solid var(--border); flex-shrink: 0; }
+  .podium.open { display: grid; }
+  .podium-card { background: var(--surface); padding: 22px 26px; cursor: pointer; border-top: 4px solid var(--border2);
+                  transition: background .1s; }
+  .podium-card:hover { background: var(--surface2); }
+  .podium-card.gold   { border-top-color: #d4af37; }
+  .podium-card.silver { border-top-color: #b8c0cc; }
+  .podium-card.bronze { border-top-color: #b8733d; }
+  .podium-medal  { font-size: 34px; }
+  .podium-name   { font-weight: 700; font-size: 19px; color: var(--text); margin-top: 8px;
+                    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .podium-sub    { font-size: 13px; color: var(--text3); margin-top: 2px; }
+  .podium-scores { display: flex; gap: 20px; margin-top: 12px; }
+  .podium-score  { font-size: 12px; color: var(--text2); }
+  .podium-score strong { font-size: 22px; margin-left: 4px; }
+  .podium-empty  { padding: 28px; color: var(--text3); font-size: 14px; grid-column: 1 / -1; background: var(--surface); }
+
+  /* ── table ── */
+  table    { width: 100%; border-collapse: collapse; table-layout: auto; }
+  thead th { position: sticky; top: 0; background: var(--surface); color: var(--text3);
+              font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em;
+              padding: 14px 16px; text-align: left; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  thead th.sortable { cursor: pointer; user-select: none; }
+  thead th.sortable:hover { color: var(--text); }
+  thead th .sort-arrow { display: inline-block; margin-left: 4px; opacity: .5; font-size: 11px; }
+  thead th.sort-active .sort-arrow { opacity: 1; color: var(--accent); }
+  tbody tr { border-bottom: 1px solid var(--border); cursor: pointer; transition: background .1s; }
+  tbody tr:hover { background: var(--surface2); }
+  tbody tr.selected { background: var(--surface2); border-left: 3px solid var(--accent); }
+  td   { padding: 14px 16px; vertical-align: middle; white-space: nowrap; font-size: 15px; }
+  .rank { color: var(--text3); font-size: 14px; font-variant-numeric: tabular-nums; width: 36px; }
+  .agent-name { font-weight: 600; max-width: 260px; overflow: hidden;
+                 text-overflow: ellipsis; color: var(--text); font-size: 16px; }
+  .agent-sub  { font-size: 12px; color: var(--text3); margin-top: 2px; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+  .badge { display: inline-block; padding: 3px 10px; border-radius: 6px; font-size: 12px; font-weight: 700; }
+  .pub   { background: rgba(34,197,94,.12); color: var(--green); }
+  .unp   { background: rgba(107,114,128,.12); color: var(--gray); }
+  .score-cell { font-variant-numeric: tabular-nums; }
+  .score-bar-mini { display: flex; align-items: center; gap: 7px; min-width: 84px; }
+  .bar-bg { flex: 1; height: 7px; background: var(--border2); border-radius: 4px; overflow: hidden; max-width: 56px; }
+  .bar-fill { height: 100%; border-radius: 4px; transition: width .4s; }
+  .score-num { font-size: 15px; font-weight: 700; min-width: 26px; }
+  .dash { color: var(--text3); }
+  .chip { display: inline-block; background: var(--surface2); border: 1px solid var(--border2);
+           color: var(--text2); border-radius: 5px; padding: 2px 8px; font-size: 12px; }
+  .empty-row td { text-align: center; color: var(--text3); padding: 48px; }
+
+  /* ── empty CID guide ── */
+  tbody tr.empty-guide-row, tbody tr.empty-guide-row:hover { cursor: default; background: none; }
+  .empty-guide-row td { white-space: normal; padding: 32px 24px; }
+  .empty-guide { max-width: 860px; margin: 0 auto; color: var(--text2); font-size: 14px; }
+  .empty-guide h3 { color: var(--text); font-size: 18px; margin-bottom: 8px; }
+  .empty-guide p { margin-bottom: 14px; line-height: 1.6; }
+  .empty-guide strong { color: var(--text); }
+  .sample-agent { background: var(--surface2); border: 1px solid var(--border2); border-radius: 8px; margin-bottom: 8px; }
+  .sample-agent summary { cursor: pointer; padding: 10px 14px; color: var(--text); font-weight: 600; }
+  .sample-agent summary span { color: var(--text3); font-weight: 400; margin-left: 6px; }
+  .sample-agent dl { padding: 0 14px 12px; display: grid; grid-template-columns: 110px 1fr; gap: 8px 12px; }
+  .sample-agent dt { color: var(--text3); font-size: 12px; text-transform: uppercase; letter-spacing: .05em; padding-top: 2px; }
+  .sample-agent dd { user-select: text; line-height: 1.5; }
+  .sample-agent dd .chip { margin: 0 4px 4px 0; font-family: var(--mono); }
+
+  /* ── traces cell (main table) ── */
+  .trace-cell   { display: flex; align-items: center; gap: 8px; }
+  .trace-badge  { display: inline-block; padding: 3px 9px; border-radius: 5px; font-size: 11px;
+                   font-weight: 700; letter-spacing: .03em; flex-shrink: 0; }
+  .trace-badge.pass { background: rgba(34,197,94,.15); color: var(--green); }
+  .trace-badge.fail { background: rgba(239,68,68,.15); color: var(--red); }
+  .trace-badge.run  { background: rgba(245,158,11,.15); color: var(--amber); }
+  .trace-ts     { font-size: 12px; color: var(--text3); font-family: var(--mono); white-space: nowrap; }
+  .trace-count  { font-size: 12px; color: var(--text3); }
+  .trace-load-btn, .trace-refresh-btn { padding: 5px 10px; font-size: 12px; flex-shrink: 0; }
+
+  /* ── detail panel ── */
+  .detail-header { padding: 18px; border-bottom: 1px solid var(--border); display: flex; align-items: flex-start; gap: 10px; }
+  .detail-close  { margin-left: auto; background: none; border: none; color: var(--text3);
+                    font-size: 20px; cursor: pointer; padding: 0 4px; line-height: 1; }
+  .detail-close:hover { color: var(--text); }
+  .detail-name   { font-size: 17px; font-weight: 700; color: var(--text); }
+  .detail-meta   { font-size: 12px; color: var(--text3); margin-top: 4px; }
+  .detail-section { padding: 16px 18px; border-bottom: 1px solid var(--border); }
+  .section-title  { font-size: 12px; font-weight: 700; text-transform: uppercase;
+                     letter-spacing: .06em; color: var(--text3); margin-bottom: 12px; }
+  .score-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .score-label { font-size: 13px; color: var(--text2); min-width: 160px; }
+  .score-bar-lg { flex: 1; height: 8px; background: var(--border2); border-radius: 4px; overflow: hidden; }
+  .score-num-lg  { font-size: 14px; font-weight: 700; min-width: 30px; text-align: right; }
+  .reasoning-text { font-size: 12px; color: var(--text3); margin: 4px 0 12px 170px;
+                     line-height: 1.5; font-style: italic; }
+  .subscores-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 4px; }
+  .subscore-card  { background: var(--surface2); border: 1px solid var(--border2); border-radius: 8px;
+                     padding: 10px 12px; }
+  .subscore-name  { font-size: 11px; color: var(--text3); text-transform: uppercase; letter-spacing: .05em;
+                     margin-bottom: 6px; line-height: 1.3; }
+  .subscore-pips  { display: flex; gap: 4px; align-items: center; }
+  .pip { width: 12px; height: 12px; border-radius: 3px; background: var(--border2); flex-shrink: 0; }
+  .pip.filled     { background: var(--pip-color, var(--accent)); }
+  .subscore-val   { font-size: 16px; font-weight: 800; margin-left: 6px; }
+  .verdict-box { background: var(--surface2); border: 1px solid var(--border2); border-radius: 8px;
+                  padding: 12px 14px; font-size: 13px; color: var(--text2); line-height: 1.6;
+                  font-style: italic; }
+  .trace-row   { display: flex; align-items: center; gap: 8px; padding: 6px 0;
+                  border-bottom: 1px solid var(--border); }
+  .trace-id    { font-family: var(--mono); font-size: 11px; color: var(--text3);
+                  flex: 1; overflow: hidden; text-overflow: ellipsis; }
+  .eval-btn    { width: 100%; margin-top: 4px; }
+  .eval-spinner { display: inline-block; width: 12px; height: 12px; border: 2px solid rgba(255,255,255,.2);
+                   border-top-color: #fff; border-radius: 50%; animation: spin .6s linear infinite; vertical-align: middle; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ── trace modal ── */
+  .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.75); z-index: 100;
+                    display: flex; align-items: center; justify-content: center; padding: 20px; }
+  .modal         { background: var(--surface); border: 1px solid var(--border2); border-radius: 10px;
+                    width: 100%; max-width: 1300px; max-height: 85vh; display: flex;
+                    flex-direction: column; overflow: hidden; }
+  .modal-head    { padding: 14px 16px; border-bottom: 1px solid var(--border);
+                    display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+  .modal-title   { font-size: 13px; font-weight: 600; flex: 1; }
+  .modal-stats   { display: flex; gap: 14px; }
+  .modal-stat    { font-size: 11px; color: var(--text3); }
+  .modal-stat strong { color: var(--text); }
+  .modal-body    { display: flex; overflow: hidden; flex: 1; }
+  .modal-actions { padding: 10px 16px; border-top: 1px solid var(--border); display: flex; gap: 8px; flex-shrink: 0; }
+
+  .g-canvas      { flex: 1; overflow: auto; padding: 12px 16px; }
+  .g-detail      { width: 300px; flex-shrink: 0; border-left: 1px solid var(--border);
+                    overflow: auto; padding: 14px 16px; display: none; }
+  .g-detail.open { display: block; }
+  .gdetail-head  { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+  .gdetail-title { font-size: 13px; font-weight: 600; color: var(--text); }
+  .gdetail-close { background: none; border: none; color: var(--text3); font-size: 16px; cursor: pointer;
+                    padding: 0 4px; line-height: 1; }
+  .gdetail-close:hover { color: var(--text); }
+  .gdetail-row   { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0;
+                    font-size: 11px; border-bottom: 1px solid var(--border); }
+  .gdetail-k     { color: var(--text3); flex-shrink: 0; }
+  .gdetail-v     { color: var(--text); text-align: right; word-break: break-word; }
+  .gdetail-block { margin-top: 12px; }
+  .gdetail-block-label { font-size: 10px; text-transform: uppercase; letter-spacing: .05em;
+                    color: var(--text3); margin-bottom: 6px; }
+  .gdetail-pre   { background: var(--surface2); border: 1px solid var(--border2); border-radius: 6px;
+                    padding: 8px 10px; font-family: var(--mono); font-size: 10.5px; color: var(--text2);
+                    white-space: pre-wrap; word-break: break-word; max-height: 220px; overflow: auto; margin: 0; }
+
+  /* ── trace graph (d3 collapsible bubble-node tree) ── */
+  .gsvg        { display: block; }
+  .glink       { fill: none; stroke: var(--border2); stroke-width: 1.5px; }
+  .gbubble-rect { stroke-width: 1.5px; }
+  .gbubble-label { font-family: var(--font); font-size: 11px; font-weight: 500; fill: var(--text); pointer-events: none; }
+  .gbubble-type  { font-family: var(--font); font-size: 9px; font-weight: 700; text-transform: uppercase;
+                     letter-spacing: .03em; pointer-events: none; }
+  .gbubble-meta  { font-family: var(--mono); font-size: 9px; fill: var(--text3); pointer-events: none; }
+  .gbubble-chev  { font-family: var(--font); font-size: 12px; fill: var(--text2); cursor: pointer; }
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <!-- header -->
+  <div class="header">
+    <div class="brand" onclick="resetView()" title="Reset to the default view" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();resetView();}">
+      <svg class="brand-mark" xmlns="http://www.w3.org/2000/svg" viewBox="34 8 92 126" width="24" height="33" aria-hidden="true">
+        <defs>
+          <linearGradient id="lg-red" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" style="stop-color:#ff5a5a;stop-opacity:1"/>
+            <stop offset="100%" style="stop-color:#ec0000;stop-opacity:1"/>
+          </linearGradient>
+          <linearGradient id="lg-white" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" style="stop-color:#ffffff;stop-opacity:1"/>
+            <stop offset="100%" style="stop-color:#d0d0d0;stop-opacity:1"/>
+          </linearGradient>
+          <linearGradient id="lg-green" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" style="stop-color:#a4e04d;stop-opacity:1"/>
+            <stop offset="100%" style="stop-color:#76b900;stop-opacity:1"/>
+          </linearGradient>
+          <linearGradient id="lg-gold" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" style="stop-color:#ffe89a;stop-opacity:1"/>
+            <stop offset="100%" style="stop-color:#f2a01e;stop-opacity:1"/>
+          </linearGradient>
+        </defs>
+
+        <!-- 2nd: white/silver, with edge stroke so it shows on a light surface -->
+        <rect x="40" y="76" width="26" height="52" rx="6" fill="url(#lg-white)" stroke="#b9b9b9" stroke-width="1"/>
+        <text x="53" y="106" text-anchor="middle" font-family="sans-serif" font-size="15" font-weight="700" fill="#2a2a2a">2</text>
+        <!-- 1st: green -->
+        <rect x="67" y="52" width="26" height="76" rx="6" fill="url(#lg-green)"/>
+        <text x="80" y="90" text-anchor="middle" font-family="sans-serif" font-size="17" font-weight="800" fill="#ffffff">1</text>
+        <!-- 3rd: red -->
+        <rect x="94" y="92" width="26" height="36" rx="6" fill="url(#lg-red)"/>
+        <text x="107" y="116" text-anchor="middle" font-family="sans-serif" font-size="13" font-weight="700" fill="#ffffff">3</text>
+
+        <!-- gold trophy -->
+        <g transform="translate(80, 30)">
+          <path d="M -8.5 -14 C -16 -14, -16 -4, -8.5 -4" fill="none" stroke="url(#lg-gold)" stroke-width="2.4" stroke-linecap="round"/>
+          <path d="M 8.5 -14 C 16 -14, 16 -4, 8.5 -4" fill="none" stroke="url(#lg-gold)" stroke-width="2.4" stroke-linecap="round"/>
+          <path d="M -9.5 -15.5 L 9.5 -15.5 C 8.8 -5, 4.2 -0.5, 0 -0.5 C -4.2 -0.5, -8.8 -5, -9.5 -15.5 Z" fill="url(#lg-gold)"/>
+          <ellipse cx="0" cy="-15.5" rx="9.5" ry="2.1" fill="#fff2c6"/>
+          <rect x="-2" y="-1" width="4" height="6.5" fill="url(#lg-gold)"/>
+          <rect x="-5.5" y="5" width="11" height="2.8" rx="1" fill="url(#lg-gold)"/>
+          <rect x="-8.5" y="7.6" width="17" height="3.2" rx="1.3" fill="url(#lg-gold)"/>
+        </g>
+      </svg>
+      <div class="logo">AgentWorks <span>Leaderboard</span></div>
+    </div>
+    <div class="spacer"></div>
+    <div class="refresh-info">
+      <span class="pulse" id="pulse"></span>
+      <span id="refresh-label">Loading…</span>
+    </div>
+    <button class="btn" onclick="load(true)" title="Reload the agent list now">↺ Refresh</button>
+  </div>
+
+  <!-- filters -->
+  <div class="filters">
+    <span class="filters-label">Updated</span>
+    <div class="time-slider" id="time-slider">
+      <div class="ts-hist" id="ts-hist"></div>
+      <div class="ts-track"></div>
+      <div class="ts-range" id="ts-range"></div>
+      <input type="range" id="f-from" class="ts-input" oninput="onSliderInput()">
+      <input type="range" id="f-to" class="ts-input" oninput="onSliderInput()">
+    </div>
+    <span class="filters-range-label" id="filters-range-label"></span>
+    <button class="btn" onclick="setQuickRange(1)">1h</button>
+    <button class="btn" onclick="setQuickRange(2)">2h</button>
+    <button class="btn" onclick="clearFilter()">Clear</button>
+    <input type="text" id="f-name" class="creator-filter" placeholder="Filter agent name (regex)…"
+      oninput="onNameFilterInput()">
+    <input type="text" id="f-creator" class="creator-filter" placeholder="Filter creator (regex)…"
+      oninput="onCreatorFilterInput()">
+    <input type="text" id="f-exclude" class="creator-filter" style="width:220px"
+      placeholder="Exclude names (comma-separated)…" oninput="onExcludeFilterInput()"
+      title="Type comma-separated name fragments to hide matching agents">
+    <span class="filters-count" id="filters-count"></span>
+    <div class="spacer"></div>
+    <button class="btn primary" id="eval-all-btn" onclick="evaluateAll()">⚖ Evaluate All</button>
+  </div>
+
+  <!-- stats -->
+  <div class="stats">
+    <div class="stat"><div class="stat-v" id="s-total">—</div><div class="stat-l">Total Agents</div></div>
+    <div class="stat"><div class="stat-v" id="s-evaluated">—</div><div class="stat-l">Judge Evaluated</div></div>
+    <div class="stat"><div class="stat-v" id="s-avg">—</div><div class="stat-l">Avg Score</div></div>
+    <div class="stat"><div class="stat-v top-agent" id="s-top">—</div><div class="stat-l">Top Agent</div></div>
+  </div>
+
+  <!-- insights toggle -->
+  <div class="insights-bar">
+    <button class="btn" id="podium-toggle" onclick="togglePodium()">🏆 Top 3</button>
+    <button class="btn" id="insights-toggle" onclick="toggleInsights()">📊 Insights</button>
+    <button class="btn" id="sankey-toggle" onclick="toggleSankey()">🔀 Flow</button>
+  </div>
+  <div class="podium" id="podium"></div>
+  <div class="insights" id="insights">
+    <div class="insight-card">
+      <div><div class="insight-title">Publish Status</div><svg id="pie-status" width="110" height="110"></svg></div>
+      <div class="insight-legend" id="legend-status"></div>
+    </div>
+    <div class="insight-card">
+      <div><div class="insight-title">Trace Outcomes</div><svg id="pie-traces" width="110" height="110"></svg></div>
+      <div class="insight-legend" id="legend-traces"></div>
+    </div>
+    <div class="insight-card">
+      <div><div class="insight-title">Score Distribution</div><svg id="pie-scores" width="110" height="110"></svg></div>
+      <div class="insight-legend" id="legend-scores"></div>
+    </div>
+  </div>
+  <div class="sankey-panel" id="sankey-panel">
+    <div class="sankey-title">
+      Category → Tools → Pass/Fail Trace
+      <button class="btn" id="categorize-all-btn" onclick="categorizeAll()">🧭 Categorize All</button>
+      <button class="btn" id="load-traces-btn" onclick="loadTracesAll()">📈 Load Traces</button>
+      <span class="sankey-filter-chip" id="sankey-filter-chip" onclick="clearSankeyFilter()"></span>
+    </div>
+    <svg id="sankey-svg"></svg>
+  </div>
+
+
+  <!-- main -->
+  <div class="main">
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th><th>Agent</th><th>Tools</th><th>Traces</th>
+            <th class="sortable sort-active" data-sort="static" onclick="handleSort('static')">Static<span class="sort-arrow">▾</span></th>
+            <th class="sortable" data-sort="claude" onclick="handleSort('claude')">Judge<span class="sort-arrow">▾</span></th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody id="tbody"></tbody>
+      </table>
+      <div class="loading-overlay" id="loading-overlay">
+        <div class="loading-spinner"></div>
+        <div class="loading-text">Loading agents…</div>
+      </div>
+    </div>
+
+    <!-- detail panel -->
+    <div class="detail" id="detail">
+      <div class="detail-header">
+        <div>
+          <div class="detail-name" id="d-name"></div>
+          <div class="detail-meta" id="d-meta"></div>
+        </div>
+        <button class="detail-close" onclick="closeDetail()">✕</button>
+      </div>
+      <div id="d-scores"></div>
+      <div id="d-traces"></div>
+    </div>
+  </div>
+</div>
+
+<!-- trace modal -->
+<div class="modal-overlay" id="modal" style="display:none" onclick="if(event.target===this)closeModal()">
+  <div class="modal">
+    <div class="modal-head">
+      <div class="modal-title" id="m-title">Trace</div>
+      <div class="modal-stats" id="m-stats"></div>
+    </div>
+    <div class="modal-body" id="m-body"></div>
+    <div class="modal-actions">
+      <button class="btn" onclick="expandAll()">Expand All</button>
+      <button class="btn" onclick="collapseAll()">Collapse All</button>
+      <div style="flex:1"></div>
+      <button class="btn" onclick="closeModal()">Close</button>
+    </div>
+  </div>
+</div>
+
+<div class="bulk-notice" id="bulk-notice" role="status"></div>
+
+<script src="./vendor/d3.v7.min.js"></script>
+<script src="./vendor/d3-sankey.min.js"></script>
+<script>
+let agents = [], sortKey = 'static', sortDir = 'desc', selectedId = null, countdown = 60, timer = null;
+
+// ── Foundry backend bridge ────────────────────────────────────────────────────
+// Every backend call goes through the app's "leaderboard" cloud function via
+// foundry-js. The FaaS gateway resolves with {body, status_code, errors}; this
+// unwraps to the body and surfaces failures as {error} like the old Flask API.
+const PAGE_SIZE = 100;
+async function api(path, body, query) {
+  const falcon = await window.falconReady;
+  const fn = falcon.cloudFunction({ name: 'leaderboard' }).path(path);
+  const params = query
+    ? { query: Object.fromEntries(Object.entries(query).map(([k, v]) => [k, [String(v)]])) }
+    : undefined;
+  const payload = body === undefined ? await fn.get(params) : await fn.post(body, params);
+  if (!payload) throw new Error('empty response from function');
+  const data = payload.body || {};
+  if (payload.status_code >= 400 && !data.error) {
+    data.error = (payload.errors && payload.errors[0] && payload.errors[0].message) || `HTTP ${payload.status_code}`;
+  }
+  return data;
+}
+
+// ── data loading ──────────────────────────────────────────────────────────────
+
+let loadSeq = 0;
+
+async function load(force) {
+  const seq = ++loadSeq;   // only the most recent load may touch `agents` or render
+  let failed = false;
+  clearInterval(timer);    // no countdown while a load is in flight; the load restarts it when done
+  if (!agents.length) showLoadingOverlay(true);
+  setPulse(true);
+  setLabel(force ? 'Refreshing…' : 'Fetching…');
+  try {
+    // carry forward any manually-loaded trace stats so a refresh doesn't blank out
+    // badges/timestamps the presenter already pulled up
+    const prevTraces = {};
+    agents.forEach(a => {
+      if (a._tracesLoaded) {
+        prevTraces[a.agent_id] = {
+          _tracesLoaded: true, trace_count: a.trace_count,
+          recent_execution_count: a.recent_execution_count,
+          recent_success_count: a.recent_success_count,
+          recent_failure_count: a.recent_failure_count,
+          avg_duration_ms: a.avg_duration_ms, recent_trace_ids: a.recent_trace_ids,
+          last_status: a.last_status, last_run_at: a.last_run_at, last_duration_ms: a.last_duration_ms,
+        };
+      }
+    });
+    const applyPrev = (list) => list.forEach(a => { if (prevTraces[a.agent_id]) Object.assign(a, prevTraces[a.agent_id]); });
+
+    // Pages follow a fixed server-side order (agent ID), so separately fetched pages never
+    // overlap or skip. A page can come back short (hidden agents, or the response size cap);
+    // fetchRange continues from next_offset until it reaches the start of the next range.
+    const fetchRange = async (start, end, first) => {
+      const rows = [];
+      let o = start, pg = first;
+      while (o < end) {
+        if (!pg) pg = await api('/api/agents', undefined, { limit: end - o, offset: o });
+        if (pg.error) throw new Error(pg.error);
+        rows.push(...(pg.agents || []));
+        if (!(pg.next_offset > o)) break;
+        o = pg.next_offset;
+        pg = null;
+      }
+      return rows;
+    };
+
+    const d = await api('/api/agents', undefined, { limit: PAGE_SIZE, offset: 0 });
+    if (seq !== loadSeq) return;              // a newer load started; drop this one
+    if (d.error) { failed = true; setError(d.error); return; }
+
+    // On the first load, render the first page right away so the table shows data without
+    // waiting for every page. On a refresh, keep the current list until the new one is complete.
+    const first = d.agents || [];
+    applyPrev(first);
+    if (!agents.length || d.next_offset >= d.total) {
+      agents = first;                         // atomic assign, never push into the shared array
+      if (!_sliderInitialized && agents.length) initTimeSlider();
+      render();
+    }
+    showLoadingOverlay(false);
+
+    // load the remaining ranges in parallel, assemble locally, then swap in the full list
+    let missing = 0;
+    if (d.next_offset < d.total) {
+      const ranges = [[d.next_offset, Math.min(PAGE_SIZE, d.total)]];
+      for (let o = PAGE_SIZE; o < d.total; o += PAGE_SIZE) ranges.push([o, Math.min(o + PAGE_SIZE, d.total)]);
+      const results = await Promise.all(ranges.map(([a, b]) => fetchRange(a, b).catch(() => null)));
+      if (seq !== loadSeq) return;            // superseded while paging; don't clobber the newer load
+      const byId = new Map(first.map(a => [a.agent_id, a]));
+      results.forEach((rows, i) => {
+        if (!rows) { missing++; return; }
+        for (const a of rows) byId.set(a.agent_id, a);
+      });
+      const all = [...byId.values()];
+      applyPrev(all);
+      agents = all;
+      render();
+    }
+
+    if (missing) {
+      failed = true;
+      setError(`some agents could not be loaded; showing ${agents.length}. Refresh to retry.`);
+    } else {
+      setLabel(`Updated ${d.refreshed_at}`);
+    }
+  } catch(e) { if (seq === loadSeq) { failed = true; setError(e.message); } }
+  finally {
+    if (seq === loadSeq) {
+      if (!failed) setPulse(false);           // keep the red error pulse visible
+      updateRefreshPauseState();              // restart the countdown whether or not the load worked
+    }
+  }
+}
+
+function setPulse(loading) {
+  document.getElementById('pulse').className = 'pulse' + (loading ? ' loading' : '');
+}
+function setLabel(t) { document.getElementById('refresh-label').textContent = t; }
+function showLoadingOverlay(show) {
+  document.getElementById('loading-overlay').classList.toggle('show', !!show);
+}
+function setError(t) {
+  showLoadingOverlay(false);
+  setLabel('Error: ' + t);
+  document.getElementById('pulse').className = 'pulse error';
+}
+
+
+function resetCountdown() {
+  clearInterval(timer);
+  countdown = 60;
+  timer = setInterval(() => {
+    countdown--;
+    if (countdown <= 0) { clearInterval(timer); load(); } else {
+      const el = document.getElementById('refresh-label');
+      if (el.textContent.startsWith('Updated')) el.textContent = el.textContent.split(' · ')[0] + ` · ${countdown}s`;
+    }
+  }, 1000);
+}
+
+// pauses polling while a time filter, name filter, or creator filter narrows the view, so nothing shifts mid-demo
+function updateRefreshPauseState() {
+  if (isFilterActive() || nameFilterActive() || creatorFilterActive() || excludeFilterActive() || sankeyFilterActive()) {
+    clearInterval(timer);
+    setLabel('Paused (filter active)');
+  } else {
+    resetCountdown();
+  }
+}
+
+// independent of the pause above — a RUNNING badge should always resolve to
+// PASS/FAILED on its own once the agent finishes, without the presenter clicking anything
+setInterval(() => {
+  agents.forEach(a => {
+    if (a._tracesLoaded && a.last_status === 'running' && !a._tracesLoading) loadTraces(a);
+  });
+}, 15000);
+
+// ── time filter (dual-handle slider + density histogram) ───────────────────────
+
+let sliderMin = 0, sliderMax = 0, _sliderInitialized = false;
+const HIST_BUCKETS = 60;
+
+function initTimeSlider() {
+  const times = agents.map(a => a.updated_at && new Date(a.updated_at).getTime()).filter(Boolean);
+  if (!times.length) return;
+  sliderMin = Math.min(...times);
+  sliderMax = Math.max(...times);
+  if (sliderMin >= sliderMax) sliderMax = sliderMin + 1;
+
+  const from = document.getElementById('f-from'), to = document.getElementById('f-to');
+  from.min = to.min = sliderMin;
+  from.max = to.max = sliderMax;
+  from.step = to.step = 1;
+  from.value = sliderMin;
+  to.value = sliderMax;
+
+  const counts = new Array(HIST_BUCKETS).fill(0);
+  const bucketMs = (sliderMax - sliderMin) / HIST_BUCKETS;
+  times.filter(t => t >= sliderMin).forEach(t => {
+    const idx = Math.min(HIST_BUCKETS - 1, Math.floor((t - sliderMin) / bucketMs));
+    counts[idx]++;
+  });
+  const maxCount = Math.max(...counts, 1);
+  document.getElementById('ts-hist').innerHTML = counts.map(c =>
+    `<div class="ts-bar" style="height:${Math.max(8, Math.round(c / maxCount * 100))}%"></div>`
+  ).join('');
+
+  _sliderInitialized = true;
+  updateSliderUI();
+}
+
+function onSliderInput() {
+  const from = document.getElementById('f-from'), to = document.getElementById('f-to');
+  // keep handles from crossing past each other
+  if (+from.value > +to.value) {
+    if (document.activeElement === from) from.value = to.value;
+    else to.value = from.value;
+  }
+  updateSliderUI();
+  render();
+  updateRefreshPauseState();
+}
+
+function setQuickRange(hours) {
+  if (!_sliderInitialized) return;
+  const to = sliderMax;
+  const from = Math.max(sliderMin, to - hours * 3600 * 1000);
+  document.getElementById('f-from').value = from;
+  document.getElementById('f-to').value = to;
+  updateSliderUI();
+  render();
+  updateRefreshPauseState();
+}
+
+function updateSliderUI() {
+  const from = +document.getElementById('f-from').value;
+  const to   = +document.getElementById('f-to').value;
+  const span = sliderMax - sliderMin || 1;
+  const l = (from - sliderMin) / span * 100;
+  const r = (to   - sliderMin) / span * 100;
+  const range = document.getElementById('ts-range');
+  range.style.left  = l + '%';
+  range.style.width = Math.max(0, r - l) + '%';
+
+  document.querySelectorAll('#ts-hist .ts-bar').forEach((bar, i) => {
+    const bucketMs = span / HIST_BUCKETS;
+    const bucketStart = sliderMin + i * bucketMs;
+    bar.classList.toggle('in-range', bucketStart >= from - bucketMs && bucketStart <= to);
+  });
+
+  const fmt = t => new Date(t).toLocaleString([], {month:'short', day:'numeric', hour:'numeric', minute:'2-digit'});
+  document.getElementById('filters-range-label').textContent =
+    isFilterActive() ? `${fmt(from)} → ${fmt(to)}` : 'All time';
+}
+
+function isFilterActive() {
+  if (!_sliderInitialized) return false;
+  const from = +document.getElementById('f-from').value;
+  const to   = +document.getElementById('f-to').value;
+  return from > sliderMin || to < sliderMax;
+}
+
+function getFilterRange() {
+  if (!isFilterActive()) return { from: null, to: null };
+  return { from: +document.getElementById('f-from').value, to: +document.getElementById('f-to').value };
+}
+
+function filteredAgents() {
+  const { from, to } = getFilterRange();
+  return agents.filter(a => {
+    if (from != null || to != null) {
+      if (!a.updated_at) return false;
+      const t = new Date(a.updated_at).getTime();
+      if (from != null && t < from) return false;
+      if (to != null && t > to) return false;
+    }
+    return matchesNameFilter(a) && matchesCreatorFilter(a) && matchesExcludeFilter(a) && matchesSankeyFilter(a);
+  });
+}
+
+// ── agent name filter (case-insensitive regex) ───────────────────────────────
+
+let nameFilterPattern = '';
+
+function onNameFilterInput() {
+  const input = document.getElementById('f-name');
+  nameFilterPattern = input.value.trim();
+  input.classList.toggle('invalid', nameFilterPattern.length > 0 && !isValidRegex(nameFilterPattern));
+  render();
+  updateRefreshPauseState();
+}
+
+function nameFilterActive() { return nameFilterPattern.length > 0; }
+
+function matchesNameFilter(a) {
+  if (!nameFilterPattern) return true;
+  try {
+    return new RegExp(nameFilterPattern, 'i').test(a.agent_name || '');
+  } catch(e) { return true; } // invalid regex mid-typing -> don't hide everything
+}
+
+// ── creator name filter (case-insensitive regex) ────────────────────────────
+
+let creatorFilterPattern = '';
+
+function onCreatorFilterInput() {
+  const input = document.getElementById('f-creator');
+  creatorFilterPattern = input.value.trim();
+  input.classList.toggle('invalid', creatorFilterPattern.length > 0 && !isValidRegex(creatorFilterPattern));
+  render();
+  updateRefreshPauseState();
+}
+
+function isValidRegex(pattern) {
+  try { new RegExp(pattern, 'i'); return true; } catch(e) { return false; }
+}
+
+function creatorFilterActive() { return creatorFilterPattern.length > 0; }
+
+function matchesCreatorFilter(a) {
+  if (!creatorFilterPattern) return true;
+  try {
+    return new RegExp(creatorFilterPattern, 'i').test(a.created_by || '');
+  } catch(e) { return true; } // invalid regex mid-typing -> don't hide everything
+}
+
+// ── exclude names filter (comma-separated plain-text substrings) ─────────────
+
+let excludeTerms = [];
+
+function onExcludeFilterInput() {
+  const val = document.getElementById('f-exclude').value;
+  excludeTerms = val.split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+  render();
+  updateRefreshPauseState();
+}
+
+function excludeFilterActive() { return excludeTerms.length > 0; }
+
+function matchesExcludeFilter(a) {
+  if (!excludeTerms.length) return true;
+  const name = (a.agent_name || '').toLowerCase();
+  return !excludeTerms.some(t => name.includes(t));
+}
+
+function clearFilter() {
+  document.getElementById('f-from').value = sliderMin;
+  document.getElementById('f-to').value = sliderMax;
+  updateSliderUI();
+  render();
+  updateRefreshPauseState();
+}
+
+// ── stats bar ─────────────────────────────────────────────────────────────────
+
+function updateStats() {
+  const rows = filteredAgents();
+  document.getElementById('s-total').textContent = rows.length;
+  document.getElementById('s-evaluated').textContent = rows.filter(a => a.total_score != null).length;
+  const scores = rows.map(a => a.total_score ?? a.score ?? 0);
+  document.getElementById('s-avg').textContent = scores.length
+    ? Math.round(scores.reduce((a,b)=>a+b,0)/scores.length) : '—';
+  const top = [...rows].sort((a,b) => (b.total_score??b.score??0)-(a.total_score??a.score??0))[0];
+  const _topEl = document.getElementById('s-top');
+  _topEl.textContent = top ? (top.agent_name || '—') : '—';
+  _topEl.title = top ? (top.agent_name || '') : '';
+  const _countEl = document.getElementById('filters-count');
+  if (rows.length !== agents.length) {
+    _countEl.textContent = `${rows.length}/${agents.length}`;
+    _countEl.title = `${rows.length} of ${agents.length} agents in range`;
+  } else {
+    _countEl.textContent = '';
+    _countEl.title = '';
+  }
+  renderInsights(rows);
+  renderPodium(rows);
+  renderSankey(rows);
+}
+
+// ── top-3 podium ──────────────────────────────────────────────────────────────
+
+let _podiumOpen = false;
+const MEDALS = ['🥇', '🥈', '🥉'];
+const MEDAL_CLASSES = ['gold', 'silver', 'bronze'];
+
+function togglePodium() {
+  _podiumOpen = !_podiumOpen;
+  document.getElementById('podium').classList.toggle('open', _podiumOpen);
+  document.getElementById('podium-toggle').textContent = _podiumOpen ? '🏆 Top 3 ▴' : '🏆 Top 3';
+  if (_podiumOpen) renderPodium(filteredAgents());
+}
+
+function renderPodium(rows) {
+  if (!_podiumOpen) return;
+  const podium = document.getElementById('podium');
+  const top3 = [...rows]
+    .filter(a => (a.total_score ?? a.score) != null)
+    .sort((a,b) => (b.total_score ?? b.score) - (a.total_score ?? a.score))
+    .slice(0, 3);
+
+  if (!top3.length) {
+    podium.innerHTML = `<div class="podium-empty">No scored agents in the current view yet.</div>`;
+    return;
+  }
+  podium.innerHTML = top3.map((a,i) => `
+    <div class="podium-card ${MEDAL_CLASSES[i]}" onclick="selectAgent('${a.agent_id}')">
+      <span class="podium-medal">${MEDALS[i]}</span>
+      <div class="podium-name" title="${esc(a.agent_name)}">${esc(a.agent_name)||'Unnamed'}</div>
+      <div class="podium-sub">${esc(a.created_by||'')}</div>
+      <div class="podium-scores">
+        <span class="podium-score">Static<strong style="color:${scoreColor(a.score)}">${a.score ?? '—'}</strong></span>
+        <span class="podium-score">Judge<strong style="color:${scoreColor(a.total_score)}">${a.total_score ?? '—'}</strong></span>
+      </div>
+    </div>
+  `).join('');
+}
+
+// ── insights panel (pie charts) ───────────────────────────────────────────────
+
+let _insightsOpen = false;
+
+function toggleInsights() {
+  _insightsOpen = !_insightsOpen;
+  document.getElementById('insights').classList.toggle('open', _insightsOpen);
+  document.getElementById('insights-toggle').textContent = _insightsOpen ? '📊 Insights ▴' : '📊 Insights';
+  if (_insightsOpen) renderInsights(filteredAgents());
+}
+
+function drawPie(svgId, legendId, segments) {
+  const svg = d3.select('#' + svgId);
+  svg.selectAll('*').remove();
+  const total = segments.reduce((s, seg) => s + seg.value, 0);
+  const legend = document.getElementById(legendId);
+  if (!total) {
+    legend.innerHTML = `<span class="insight-empty">No data yet</span>`;
+    return;
+  }
+  const r = 52;
+  const g = svg.append('g').attr('transform', `translate(55,55)`);
+  const arc = d3.arc().innerRadius(r * 0.55).outerRadius(r);
+  const pie = d3.pie().value(d => d.value).sort(null);
+  g.selectAll('path').data(pie(segments.filter(s => s.value > 0))).join('path')
+    .attr('d', arc).attr('fill', d => d.data.color).attr('stroke', 'var(--surface)').attr('stroke-width', 1.5);
+  legend.innerHTML = segments.filter(s => s.value > 0).map(s =>
+    `<div class="insight-legend-row"><span class="legend-dot" style="background:${s.color}"></span>${esc(s.label)}: <strong>${s.value}</strong></div>`
+  ).join('');
+}
+
+function renderInsights(rows) {
+  rows = rows || filteredAgents();
+  if (!_insightsOpen) return;
+
+  const published = rows.filter(a => a.status === 'published').length;
+  const unpublished = rows.length - published;
+  drawPie('pie-status', 'legend-status', [
+    { label: 'Published',   value: published,   color: 'var(--green)' },
+    { label: 'Unpublished',  value: unpublished,  color: 'var(--gray)' },
+  ]);
+
+  let pass = 0, fail = 0, running = 0, notRun = 0;
+  rows.forEach(a => {
+    if (!a._tracesLoaded) { notRun++; return; }
+    if (a.last_status === 'success') pass++;
+    else if (a.last_status === 'failed') fail++;
+    else if (a.last_status === 'running') running++;
+    else notRun++;
+  });
+  drawPie('pie-traces', 'legend-traces', [
+    { label: 'Pass',        value: pass,     color: 'var(--green)' },
+    { label: 'Failed',      value: fail,     color: 'var(--red)' },
+    { label: 'Running',     value: running,  color: 'var(--amber)' },
+    { label: 'Not checked', value: notRun,   color: 'var(--gray)' },
+  ]);
+
+  let excellent = 0, good = 0, fair = 0, poor = 0;
+  rows.forEach(a => {
+    const v = a.total_score ?? a.score;
+    if (v == null) return;
+    if (v >= 90) excellent++; else if (v >= 70) good++; else if (v >= 40) fair++; else poor++;
+  });
+  drawPie('pie-scores', 'legend-scores', [
+    { label: 'Excellent (90+)', value: excellent, color: 'var(--green)' },
+    { label: 'Good (70-89)',    value: good,       color: 'var(--blue)' },
+    { label: 'Fair (40-69)',    value: fair,       color: 'var(--yellow)' },
+    { label: 'Poor (<40)',      value: poor,       color: 'var(--red)' },
+  ]);
+}
+
+// ── sankey flow: tool category → score tier → publish status ────────────────
+//
+// A literal "tool → agent → outcome" flow isn't feasible here: with 100+ agent
+// nodes it's unreadable on a big screen, and live per-agent outcomes require a
+// bulk trace fetch that /api/agents deliberately skips for load-time performance.
+// This uses only data already in the loaded agent list (no extra network calls)
+// and tells the same "what kind of work flows to what result" story.
+
+let _sankeyOpen = false;
+
+const TOOL_CATEGORIES = [
+  { key: 'EDR & Detection',    test: n => /edr|detection/.test(n) },
+  { key: 'Endpoint Response',  test: n => /rtr|commandline|remediation|contain|get_ran_on_devices|get_device_details|device_query/.test(n) },
+  { key: 'Malware & Sandbox',  test: n => /malware|sandbox/.test(n) },
+  { key: 'Intel & IOCs',       test: n => /intel[-_]?report|threat|intel|ioc/.test(n) },
+  { key: 'Vuln & Exposure',    test: n => /spotlight|recipe|vulnerab|patch|exposure/.test(n) },
+  { key: 'Case & Alert Mgmt',  test: n => /case|ticket|incident|alert/.test(n) },
+  { key: 'Identity',           test: n => /identity/.test(n) },
+  { key: 'SIEM & Log Search',  test: n => /logscale|siem/.test(n) },
+  { key: 'IT & Device Mgmt',   test: n => /falcon-for-it/.test(n) },
+  { key: 'Notifications',      test: n => /slack|email|send_report|send_critical/.test(n) },
+  { key: 'AI Governance',      test: n => /ai[-_ ]?(risk|usage|application)|shadow[-_ ]?ai|unapproved/.test(n) },
+  { key: 'Human-in-the-Loop',  test: n => /hitl|clarification/.test(n) },
+  { key: 'Workflow & Automation', test: n => /fusion-workflow|cel-generator|workflow/.test(n) },
+  { key: 'Knowledge Base',     test: n => /\bkb\b|knowledge|doc/.test(n) },
+  { key: 'Agent-to-Agent',     test: n => /a2a|agent[-_]to[-_]agent|agent|analyst|analyzer|hunter|assistant|dashboard|correlator|detector|advisor|auditor|reporter|monitor|responder/.test(n) },
+];
+
+function categorizeTool(name) {
+  const n = (name || '').toLowerCase();
+  for (const c of TOOL_CATEGORIES) if (c.test(n)) return c.key;
+  return 'Other';
+}
+
+// each agent contributes exactly one flow unit through its dominant tool category,
+// so counts stay conserved across all three Sankey columns
+function primaryCategory(a) {
+  const tools = a.tools || [];
+  if (!tools.length) return 'No Tools';
+  const counts = {};
+  tools.forEach(t => { const c = categorizeTool(t); counts[c] = (counts[c] || 0) + 1; });
+  return Object.entries(counts).sort((x, y) => y[1] - x[1])[0][0];
+}
+
+// the Categorizer agent's classification of the agent's security nature (Sankey layer 0) —
+// 'Uncategorized' until the user triggers categorizeAll(), since it costs an agent invocation each
+function agentCategory(a) { return a.category || 'Uncategorized'; }
+
+// real trace outcome (Sankey layer 2) — 'Not Checked' until the user triggers loadTracesAll(),
+// since trace stats are lazily fetched per-agent to avoid the ~450ms x N cost on every page load
+function traceOutcome(a) {
+  if (a.last_status === 'success') return 'Pass';
+  if (a.last_status === 'failed') return 'Fail';
+  if (a.last_status === 'running') return 'Running';
+  return 'Not Checked';
+}
+
+const TOOL_CATEGORY_COLOR = {
+  'EDR & Detection':      'var(--teal)',
+  'Endpoint Response':    'var(--red)',
+  'Malware & Sandbox':    'var(--purple)',
+  'Intel & IOCs':         'var(--blue)',
+  'Vuln & Exposure':      'var(--orange)',
+  'Case & Alert Mgmt':    'var(--accent2)',
+  'Identity':             'var(--green)',
+  'SIEM & Log Search':    'var(--amber)',
+  'IT & Device Mgmt':     'var(--gray)',
+  'Notifications':        'var(--teal)',
+  'AI Governance':        'var(--purple)',
+  'Human-in-the-Loop':    'var(--blue)',
+  'Workflow & Automation':'var(--orange)',
+  'Knowledge Base':       'var(--green)',
+  'Agent-to-Agent':       'var(--amber)',
+  'Other':                'var(--gray)',
+  'No Tools':             'var(--text3)',
+};
+const AGENT_CATEGORY_COLOR = {
+  'Threat Detection & Triage':          'var(--red)',
+  'Threat Intelligence':                'var(--blue)',
+  'Investigation & Forensics':          'var(--purple)',
+  'Incident Response':                  'var(--orange)',
+  'Vulnerability & Exposure Management':'var(--amber)',
+  'Identity & Access Security':         'var(--teal)',
+  'Compliance & Reporting':             'var(--accent2)',
+  'SOC Automation & Orchestration':     'var(--green)',
+  'Research & Knowledge Assistant':     'var(--blue)',
+  'Other':                              'var(--gray)',
+  'Uncategorized':                      'var(--text3)',
+};
+const TRACE_COLOR = { Pass: 'var(--green)', Fail: 'var(--red)', Running: 'var(--amber)', 'Not Checked': 'var(--text3)' };
+
+// clicking a Sankey node drills the whole dashboard (table + insights + podium) into that
+// one category/tool/outcome, by composing with the existing filteredAgents() pipeline
+let sankeyFilter = null; // { layer: 0|1|2, value: string }
+
+function sankeyFilterActive() { return sankeyFilter != null; }
+
+function matchesSankeyFilter(a) {
+  if (!sankeyFilter) return true;
+  const { layer, value } = sankeyFilter;
+  if (layer === 0) return agentCategory(a) === value;
+  if (layer === 1) return primaryCategory(a) === value;
+  return traceOutcome(a) === value;
+}
+
+function toggleSankeyFilter(layer, value) {
+  sankeyFilter = (sankeyFilter && sankeyFilter.layer === layer && sankeyFilter.value === value)
+    ? null : { layer, value };
+  render();
+  updateRefreshPauseState();
+}
+
+function clearSankeyFilter() {
+  sankeyFilter = null;
+  render();
+  updateRefreshPauseState();
+}
+
+function toggleSankey() {
+  _sankeyOpen = !_sankeyOpen;
+  document.getElementById('sankey-panel').classList.toggle('open', _sankeyOpen);
+  document.getElementById('sankey-toggle').textContent = _sankeyOpen ? '🔀 Flow ▴' : '🔀 Flow';
+  if (_sankeyOpen) renderSankey(filteredAgents());
+}
+
+function renderSankey(rows) {
+  if (!_sankeyOpen) return;
+  rows = rows || filteredAgents();
+  const svg = d3.select('#sankey-svg');
+  svg.selectAll('*').remove();
+  updateSankeyFilterChip();
+
+  if (!rows.length) {
+    svg.append('text').attr('x', 20).attr('y', 30).attr('fill', 'var(--text3)').text('No agents in the current view.');
+    return;
+  }
+
+  const nodeIndex = new Map();
+  const nodes = [];
+  function nodeId(name, layer) {
+    const key = layer + '::' + name;
+    if (!nodeIndex.has(key)) {
+      nodeIndex.set(key, nodes.length);
+      nodes.push({ name, layer });
+    }
+    return nodeIndex.get(key);
+  }
+
+  const linkCounts = new Map();
+  function addLink(a, b) {
+    const key = a + '->' + b;
+    linkCounts.set(key, (linkCounts.get(key) || 0) + 1);
+  }
+
+  rows.forEach(a => {
+    const category = agentCategory(a);
+    const tool     = primaryCategory(a);
+    const outcome  = traceOutcome(a);
+    const c = nodeId(category, 0), t = nodeId(tool, 1), o = nodeId(outcome, 2);
+    addLink(c, t);
+    addLink(t, o);
+  });
+
+  const links = [...linkCounts.entries()].map(([key, value]) => {
+    const [source, target] = key.split('->').map(Number);
+    return { source, target, value };
+  });
+
+  const el = document.getElementById('sankey-svg');
+  // sized generously, and scaled further with node count, so labels across up to ~15
+  // tool-category nodes in the middle layer have room to breathe without overlapping
+  const maxNodesInLayer = Math.max(1, ...[0, 1, 2].map(l => nodes.filter(n => n.layer === l).length));
+  const width  = el.clientWidth || 1100;
+  const height = Math.max(720, maxNodesInLayer * 56);
+  el.style.height = height + 'px'; // inline style overrides the CSS min-height so tall node counts can grow the panel
+  svg.attr('viewBox', [0, 0, width, height]).attr('width', width).attr('height', height);
+
+  const { sankey, sankeyLinkHorizontal } = d3;
+  const layout = sankey()
+    .nodeId(d => d.index)
+    .nodeWidth(22)
+    .nodePadding(30)
+    .extent([[1, 10], [width - 1, height - 10]]);
+
+  const graph = layout({
+    nodes: nodes.map((n, i) => ({ ...n, index: i })),
+    links: links.map(l => ({ ...l })),
+  });
+
+  const colorFor = n => n.layer === 0 ? (AGENT_CATEGORY_COLOR[n.name] || 'var(--gray)')
+    : n.layer === 1 ? (TOOL_CATEGORY_COLOR[n.name] || 'var(--gray)')
+    : (TRACE_COLOR[n.name] || 'var(--gray)');
+
+  svg.append('g').selectAll('path')
+    .data(graph.links).join('path')
+    .attr('class', 'sankey-link')
+    .attr('d', sankeyLinkHorizontal())
+    .attr('stroke', d => colorFor(d.source))
+    .attr('stroke-width', d => Math.max(1.5, d.width))
+    .append('title')
+    .text(d => `${d.source.name} → ${d.target.name}: ${d.value}`);
+
+  const node = svg.append('g').selectAll('g')
+    .data(graph.nodes).join('g')
+    .attr('class', d => 'sankey-node' + (sankeyFilter && sankeyFilter.layer === d.layer && sankeyFilter.value === d.name ? ' active' : ''))
+    .on('click', (event, d) => toggleSankeyFilter(d.layer, d.name));
+
+  node.append('rect')
+    .attr('x', d => d.x0).attr('y', d => d.y0)
+    .attr('width', d => d.x1 - d.x0).attr('height', d => d.y1 - d.y0)
+    .attr('fill', colorFor)
+    .append('title')
+    .text(d => `${d.name}: ${d.value} — click to filter`);
+
+  node.append('text')
+    .attr('x', d => d.layer === 2 ? d.x0 - 8 : d.x1 + 8)
+    .attr('y', d => (d.y0 + d.y1) / 2 - 4)
+    .attr('text-anchor', d => d.layer === 2 ? 'end' : 'start')
+    .text(d => d.name);
+
+  node.append('text')
+    .attr('class', 'sankey-node-value')
+    .attr('x', d => d.layer === 2 ? d.x0 - 8 : d.x1 + 8)
+    .attr('y', d => (d.y0 + d.y1) / 2 + 12)
+    .attr('text-anchor', d => d.layer === 2 ? 'end' : 'start')
+    .text(d => `${d.value} agent${d.value === 1 ? '' : 's'}`);
+}
+
+function updateSankeyFilterChip() {
+  const chip = document.getElementById('sankey-filter-chip');
+  if (!chip) return;
+  if (!sankeyFilter) {
+    chip.classList.remove('active');
+    chip.textContent = '';
+    return;
+  }
+  const layerLabel = ['Category', 'Tool', 'Outcome'][sankeyFilter.layer];
+  chip.classList.add('active');
+  chip.textContent = `${layerLabel}: ${sankeyFilter.value} ✕`;
+}
+
+// ── theme ────────────────────────────────────────────────────────────────────
+// foundry-js puts the console theme on <html> as a theme-light or theme-dark class, on
+// connect and on every later switch. consoleTheme() reads that class (the OS preference
+// covers the first paint, before connect) and setTheme() mirrors it onto data-theme,
+// which the CSS above keys off.
+
+function consoleTheme() {
+  const cls = document.documentElement.classList;
+  if (cls.contains('theme-light')) return 'light';
+  if (cls.contains('theme-dark')) return 'dark';
+  return window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+}
+
+function setTheme(mode) {
+  document.documentElement.setAttribute('data-theme', mode === 'light' ? 'light' : 'dark');
+}
+
+// ── sort ──────────────────────────────────────────────────────────────────────
+
+function handleSort(key) {
+  if (sortKey === key) { sortDir = sortDir === 'desc' ? 'asc' : 'desc'; }
+  else { sortKey = key; sortDir = 'desc'; }
+  document.querySelectorAll('thead th.sortable').forEach(th => {
+    const active = th.dataset.sort === sortKey;
+    th.classList.toggle('sort-active', active);
+    th.querySelector('.sort-arrow').textContent = active ? (sortDir === 'desc' ? '▾' : '▴') : '▾';
+  });
+  render();
+}
+
+function sortedAgents() {
+  const dir = sortDir === 'asc' ? 1 : -1;
+  return [...filteredAgents()].sort((a,b) => {
+    if (sortKey === 'claude') {
+      const as = a.total_score ?? -1, bs = b.total_score ?? -1;
+      return dir * (as - bs);
+    }
+    return dir * ((a.score ?? 0) - (b.score ?? 0));
+  });
+}
+
+// ── table ─────────────────────────────────────────────────────────────────────
+
+function scoreColor(v) {
+  if (v == null) return '#6b7280';
+  if (v >= 90) return '#22c55e';
+  if (v >= 70) return '#3b82f6';
+  if (v >= 40) return '#f59e0b';
+  return '#ef4444';
+}
+
+function scoreMini(v, max=100) {
+  if (v == null) return `<span class="dash">—</span>`;
+  const pct = Math.round(v/max*100), col = scoreColor(v);
+  return `<div class="score-bar-mini">
+    <div class="bar-bg"><div class="bar-fill" style="width:${pct}%;background:${col}"></div></div>
+    <span class="score-num" style="color:${col}">${v}</span>
+  </div>`;
+}
+
+// Shown when the CID has no agents to rank. Same four agents as app_docs/README.md.
+const SAMPLE_AGENTS = [
+  { name: 'Phishing Alert Triage', note: 'reasoning on',
+    description: 'Triages phishing-related alerts: enriches the affected host and sender indicators, summarizes the evidence, and recommends a disposition for the SOC analyst',
+    prompt: "You are a SOC triage assistant for phishing alerts. For each alert: (1) get the affected host's details and recent activity with the device tools; (2) look up the sender domain, URLs, and attachment hashes with intel_query_indicators; (3) summarize the evidence in plain language; (4) recommend one disposition (true positive, benign, or needs investigation) with a confidence level; (5) add your summary as an alert comment. Never change an alert's status without stating the evidence. If an indicator has no intel match, say so rather than guessing.",
+    tools: ['get_device_details', 'device_query', 'intel_query_indicators', 'alert_add_comment', 'alert_update_status'] },
+  { name: 'IOC Lookup Assistant',
+    description: 'Looks up IPs, domains, URLs, and file hashes against CrowdStrike threat intelligence and sandbox reports, and creates custom IOCs on request',
+    prompt: 'You help analysts investigate indicators of compromise. Given an IP, domain, URL, or hash, query threat intelligence with intel_query_indicators and, for files, check sandbox reports. Report the verdict, associated actors or malware families, and first/last seen dates. Only create a custom IOC when the analyst explicitly asks, and confirm the action, severity, and expiration first.',
+    tools: ['intel_query_indicators', 'sandbox_get_reports', 'ioc_create_custom'] },
+  { name: 'Identity Risk Responder',
+    description: 'Investigates risky identities with Falcon Identity Protection and recommends containment such as password resets or watchlisting',
+    prompt: 'You investigate identity risk. Look up the user and their risk factors with the identity protection tools, enrich their recent endpoints, and recommend containment. Ask before resetting a password or adding an endpoint to the watchlist.',
+    tools: ['identity_protection_get_users', 'identity_protection_enrich_user', 'identity_protection_enrich_endpoint', 'identity_protection_ad_reset_password', 'identity_protection_add_endpoint_watchlist'] },
+  { name: 'General Helper', note: 'deliberately weak',
+    description: 'Helps with stuff',
+    prompt: 'You are a helpful assistant. Answer questions.',
+    tools: [] },
+];
+
+function emptyGuideHtml() {
+  const agentHtml = a => `<details class="sample-agent">
+    <summary>${esc(a.name)}${a.note ? `<span>(${esc(a.note)})</span>` : ''}</summary>
+    <dl>
+      <dt>Description</dt><dd>${esc(a.description)}</dd>
+      <dt>System prompt</dt><dd>${esc(a.prompt)}</dd>
+      <dt>Tools</dt><dd>${a.tools.length ? a.tools.map(t => `<span class="chip">${esc(t)}</span>`).join('') : 'None'}</dd>
+    </dl>
+  </details>`;
+  return `<tr class="empty-guide-row"><td colspan="7"><div class="empty-guide">
+    <h3>No agents to rank yet</h3>
+    <p>The leaderboard ranks the Charlotte AI AgentWorks agents in this CID (the app's own judges are hidden), and there aren't any yet.
+      Create a few in <strong>Charlotte AI &gt; AgentWorks &gt; Agents</strong>, publish them, and click <strong>↺ Refresh</strong>.</p>
+    <p>These four land at different spots on the board. Any model your CID offers works. For each tool, search the tool picker for the name shown, and skip any your CID doesn't have.</p>
+    ${SAMPLE_AGENTS.map(agentHtml).join('')}
+    <p style="margin-top:14px">Once they're published, <strong>Evaluate All</strong> and <strong>Categorize All</strong> score and sort them. Both consume Charlotte AI credits.</p>
+  </div></td></tr>`;
+}
+
+function render() {
+  const rows = sortedAgents();
+  const tb = document.getElementById('tbody');
+  if (!rows.length) {
+    if (agents.length) {
+      tb.innerHTML = `<tr class="empty-row"><td colspan="7">No agents match the current filter.</td></tr>`;
+    } else if (!tb.querySelector('.empty-guide')) {
+      tb.innerHTML = emptyGuideHtml();   // left in place on refresh, so open entries stay open
+    }
+    updateStats();
+    return;
+  }
+  tb.innerHTML = rows.map((a,i) => {
+    const rank = i+1;
+    const toolNames = (a.tools||[]).map(t=>t.split('/').pop()).join(', ');
+    const toolsHtml = a.tool_count
+      ? `<span class="chip" title="${esc(toolNames)}">${a.tool_count} tool${a.tool_count===1?'':'s'}</span>`
+      : `<span class="dash">0</span>`;
+    const statusCls = a.status === 'published' ? 'pub' : 'unp';
+    const sel = a.agent_id === selectedId ? ' selected' : '';
+    const sub = [a.created_by, (a.model||'').replace(/^[a-z]+\./, '')].filter(Boolean).join(' · ');
+    return `<tr class="${sel}" onclick="selectAgent('${a.agent_id}')">
+      <td class="rank">${rank}</td>
+      <td><div class="agent-name" title="${esc(a.agent_name)}">${esc(a.agent_name)||'Unnamed'}</div>
+          <div class="agent-sub" title="${esc(sub)}">${esc(sub)}</div></td>
+      <td>${toolsHtml}</td>
+      <td>${tracesCellHtml(a)}</td>
+      <td class="score-cell">${scoreMini(a.score)}</td>
+      <td class="score-cell">${scoreMini(a.total_score)}</td>
+      <td><span class="badge ${statusCls}">${a.status||''}</span></td>
+    </tr>`;
+  }).join('');
+  updateStats();
+}
+
+function esc(s) {
+  return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+
+// ── traces cell (main table) ─────────────────────────────────────────────────
+
+function traceStatusBadge(status) {
+  if (status === 'success') return `<span class="trace-badge pass">PASS</span>`;
+  if (status === 'failed')  return `<span class="trace-badge fail">FAILED</span>`;
+  if (status === 'running') return `<span class="trace-badge run">RUNNING</span>`;
+  return '';
+}
+
+function fmtRowTimestamp(iso) {
+  if (!iso) return '';
+  try {
+    return new Date(iso).toLocaleString([], {month:'short', day:'numeric', hour:'numeric', minute:'2-digit'});
+  } catch(e) { return ''; }
+}
+
+function tracesCellHtml(a) {
+  if (a._tracesLoading) {
+    return `<span class="eval-spinner"></span>`;
+  }
+  if (!a._tracesLoaded) {
+    return `<button class="btn trace-load-btn" onclick="event.stopPropagation(); loadTraces(agents.find(x=>x.agent_id==='${a.agent_id}'))">⤓ Load</button>`;
+  }
+  return `<div class="trace-cell">
+    ${traceStatusBadge(a.last_status)}
+    <span class="trace-ts">${fmtRowTimestamp(a.last_run_at) || '<span class="dash">—</span>'}</span>
+    <span class="trace-count">(${a.trace_count||0})</span>
+    <button class="btn trace-refresh-btn" title="Refresh status"
+      onclick="event.stopPropagation(); loadTraces(agents.find(x=>x.agent_id==='${a.agent_id}'))">↺</button>
+  </div>`;
+}
+
+// ── detail panel ──────────────────────────────────────────────────────────────
+
+function selectAgent(id) {
+  selectedId = id;
+  const a = agents.find(x => x.agent_id === id);
+  if (!a) return;
+  document.getElementById('detail').style.display = 'block';
+  document.getElementById('d-name').textContent = a.agent_name || 'Unnamed';
+  document.getElementById('d-meta').textContent =
+    [a.model, a.created_by, a.updated_at].filter(Boolean).join(' · ');
+  renderDetailScores(a);
+  renderDetailTraces(a);
+  render();
+  loadEvaluation(a);
+}
+
+// The /api/agents list keeps rows small by omitting verdicts and the per-judge map. When an
+// evaluated agent's drawer opens, pull the full record once and re-render the scores section.
+async function loadEvaluation(a) {
+  if (!a || a.total_score == null || a._evalLoaded || a.judges) return;
+  try {
+    const d = await api('/api/evaluation', undefined, { agent_id: a.agent_id });
+    if (d && !d.error) { a._evalLoaded = true; Object.assign(a, d); if (selectedId === a.agent_id) renderDetailScores(a); }
+  } catch (e) { /* leave the numeric summary; verdicts just won't show */ }
+}
+
+async function loadTraces(a) {
+  if (!a || a._tracesLoading) return;
+  a._tracesLoading = true;
+  render();
+  if (selectedId === a.agent_id) renderDetailTraces(a);
+  try {
+    const d = await api('/api/agent-traces', undefined, { agent_id: a.agent_id });
+    if (!d.error) { a._tracesLoaded = true; Object.assign(a, d); }
+  } catch (e) { /* leave as unloaded; user can retry via the button */ }
+  finally {
+    a._tracesLoading = false;
+    render();
+    if (selectedId === a.agent_id) renderDetailTraces(a);
+  }
+}
+
+function resetView() {
+  // clear text filters and let their input handlers reset internal state
+  for (const id of ['f-name', 'f-creator', 'f-exclude']) {
+    const el = document.getElementById(id); if (el) el.value = '';
+  }
+  if (typeof onNameFilterInput === 'function') onNameFilterInput();
+  if (typeof onCreatorFilterInput === 'function') onCreatorFilterInput();
+  if (typeof onExcludeFilterInput === 'function') onExcludeFilterInput();
+  clearSankeyFilter();
+  // reset the time range
+  if (_sliderInitialized) {
+    document.getElementById('f-from').value = sliderMin;
+    document.getElementById('f-to').value = sliderMax;
+    updateSliderUI();
+  }
+  // restore the default sort (static, descending)
+  sortKey = 'static'; sortDir = 'desc';
+  document.querySelectorAll('thead th[data-sort]').forEach(th => {
+    th.classList.toggle('sort-active', th.dataset.sort === sortKey);
+    const arrow = th.querySelector('.sort-arrow');
+    if (arrow) arrow.textContent = '▾';
+  });
+  // close the detail drawer
+  selectedId = null;
+  document.getElementById('detail').style.display = 'none';
+  render();
+  updateRefreshPauseState();
+}
+
+function closeDetail() {
+  selectedId = null;
+  document.getElementById('detail').style.display = 'none';
+  render();
+}
+
+function scoreColor5(v) {
+  if (v >= 5) return 'var(--green)';
+  if (v >= 4) return 'var(--teal)';
+  if (v >= 3) return 'var(--blue)';
+  if (v >= 2) return 'var(--amber)';
+  return 'var(--red)';
+}
+
+function subscoreCard(label, val) {
+  const col = scoreColor5(val ?? 0);
+  const pips = [1,2,3,4,5].map(i =>
+    `<div class="pip ${i <= val ? 'filled' : ''}" style="--pip-color:${col}"></div>`
+  ).join('');
+  return `<div class="subscore-card">
+    <div class="subscore-name">${label}</div>
+    <div class="subscore-pips">${pips}<span class="subscore-val" style="color:${col}">${val ?? '—'}</span></div>
+  </div>`;
+}
+
+function renderDetailScores(a) {
+  const hasEval = a.total_score != null;
+  const subs    = a.scores || {};
+
+  let html = `<div class="detail-section">
+    <div class="section-title">Scores</div>`;
+
+  const sc = scoreColor(a.score);
+  html += scoreRowHtml('Static Score', a.score, sc, null, 100);
+
+  if (hasEval) {
+    const cc = scoreColor(a.total_score);
+    const judges = a.judges || {};
+    const keys = Object.keys(judges);
+    html += scoreRowHtml(keys.length > 1 ? 'Judge Panel (composite)' : 'Judge Score', a.total_score, cc, null, 100);
+    for (const k of keys) {
+      const j = judges[k];
+      if (j.total_score != null) {
+        html += scoreRowHtml('· ' + judgeLabel(k), j.total_score, scoreColor(j.total_score), null, 100);
+      } else {
+        html += scoreRowHtml('· ' + judgeLabel(k), null, 'var(--text3)', 'Judge unavailable: ' + (j.error || 'no result'), 100);
+      }
+    }
+  }
+
+  html += `</div>`;
+
+  if (hasEval && Object.keys(subs).length) {
+    html += `<div class="detail-section">
+      <div class="section-title">Security Dimensions</div>
+      <div class="subscores-grid">
+        ${subscoreCard('Security Problem',   subs.security_problem)}
+        ${subscoreCard('Right Capabilities', subs.right_capabilities)}
+        ${subscoreCard('Analyst Value',      subs.analyst_value)}
+        ${subscoreCard('Impact Potential',   subs.impact_potential)}
+      </div>
+    </div>`;
+  }
+
+  const verdicts = Object.entries(a.judges || {}).filter(([, j]) => j.verdict);
+  if (hasEval && verdicts.length) {
+    html += `<div class="detail-section"><div class="section-title">Verdicts</div>`;
+    for (const [k, j] of verdicts) {
+      html += `<div class="verdict-box" style="margin-bottom:8px"><div style="font-size:11px;color:var(--text3);text-transform:uppercase;letter-spacing:.06em;margin-bottom:4px">${esc(judgeLabel(k))} · ${j.total_score}</div>${esc(j.verdict)}</div>`;
+    }
+    html += `</div>`;
+  } else if (hasEval && a.verdict) {
+    html += `<div class="detail-section"><div class="verdict-box">${esc(a.verdict)}</div></div>`;
+  }
+
+  html += `<div class="detail-section">
+    <button class="btn primary eval-btn" id="eval-btn-${a.agent_id}"
+      onclick="evaluateAgent('${a.agent_id}')">
+      ${hasEval ? '↺ Re-evaluate with Judges' : '⚖ Evaluate with Judges'}
+    </button>
+    ${a._evalError ? `<div class="reasoning-text" style="color:var(--red)">Evaluation failed: ${esc(a._evalError)}</div>` : ''}
+  </div>`;
+
+  document.getElementById('d-scores').innerHTML = html;
+}
+
+const JUDGE_LABELS = { anthropic: 'Anthropic', openai: 'OpenAI', nvidia: 'NVIDIA' };
+function judgeLabel(key) { return JUDGE_LABELS[key] || key; }
+
+function scoreRowHtml(label, val, col, reason, max) {
+  const pct = val != null ? Math.round(val/max*100) : 0;
+  return `<div class="score-row">
+    <span class="score-label">${label}</span>
+    <div class="score-bar-lg"><div class="bar-fill" style="width:${pct}%;background:${col}"></div></div>
+    <span class="score-num-lg" style="color:${col}">${val != null ? val : '—'}</span>
+  </div>` + (reason ? `<div class="reasoning-text">${esc(reason)}</div>` : '');
+}
+
+function renderDetailTraces(a) {
+  const traces = a.recent_trace_ids || [];
+  let html = `<div class="detail-section"><div class="section-title">Recent Executions (${a.trace_count||0} total)</div>`;
+  if (a._tracesLoading) {
+    html += `<button class="btn eval-btn" disabled><span class="eval-spinner"></span> Loading…</button>`;
+  } else if (!a._tracesLoaded) {
+    html += `<button class="btn eval-btn" onclick="loadTraces(agents.find(x=>x.agent_id==='${a.agent_id}'))">⤓ Load Traces</button>`;
+  } else {
+    if (a.last_status) {
+      html += `<div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
+        ${traceStatusBadge(a.last_status)}
+        <span style="font-size:11px;color:var(--text3)">${fmtRowTimestamp(a.last_run_at) || 'unknown time'}</span>
+      </div>`;
+    }
+    if (!traces.length) {
+      html += `<div style="color:var(--text3);font-size:12px">No execution traces yet</div>`;
+    } else {
+      traces.forEach(tid => {
+        html += `<div class="trace-row">
+          <span class="trace-id">${tid}</span>
+          <button class="btn" onclick="viewTrace('${tid}')">View Trace →</button>
+        </div>`;
+      });
+    }
+    html += `<button class="btn eval-btn" onclick="loadTraces(agents.find(x=>x.agent_id==='${a.agent_id}'))">↺ Refresh Status</button>`;
+  }
+  html += `</div>`;
+  document.getElementById('d-traces').innerHTML = html;
+}
+
+// ── evaluate ─────────────────────────────────────────────────────────────────
+
+async function evaluateAgent(id) {
+  const btn = document.getElementById(`eval-btn-${id}`);
+  if (btn) { btn.disabled = true; btn.innerHTML = `<span class="eval-spinner"></span> Evaluating…`; }
+  const a = agents.find(x => x.agent_id === id);
+  if (a) a._evalError = null;
+  try {
+    const d = await api('/api/evaluate', { agent_id: id });
+    if (d.error) throw new Error(d.error);
+    if (a) Object.assign(a, d);
+    render();
+  } catch (e) {
+    if (a) a._evalError = e.message;
+  } finally {
+    // re-render the section so the button label and any error match the outcome
+    if (a && selectedId === id) renderDetailScores(a);
+  }
+}
+
+// Bulk runs (Evaluate All, Categorize All, Load Traces) are driven from this page: it sends one
+// request per agent, so closing or leaving the page stops the run after the requests already in
+// flight. The page runs in a sandboxed iframe without allow-modals, so a beforeunload prompt can
+// never show; a notice stays on screen instead while any run is going.
+const bulkRuns = new Set();
+function showBulkNotice() {
+  const el = document.getElementById('bulk-notice');
+  el.textContent = bulkRuns.size
+    ? `Keep this page open: ${[...bulkRuns].join(' and ')} ${bulkRuns.size > 1 ? 'run' : 'runs'} from this tab. ` +
+      'Leaving stops it after the requests already sent; finished agents stay saved.'
+    : '';
+  el.classList.toggle('show', bulkRuns.size > 0);
+}
+function startBulk(btn, what) {
+  bulkRuns.add(what);
+  btn.disabled = true;
+  showBulkNotice();
+}
+function endBulk(btn, what) {
+  bulkRuns.delete(what);
+  btn.disabled = false;
+  showBulkNotice();
+}
+
+async function evaluateAll() {
+  const targets = filteredAgents().map(a => a.agent_id);
+  if (!targets.length) return;
+  const btn = document.getElementById('eval-all-btn');
+  startBulk(btn, 'Evaluate All');
+  const total = targets.length;
+  let done = 0;
+  const setLabel = () => { btn.innerHTML = `<span class="eval-spinner"></span> Evaluating ${done}/${total}…`; };
+  setLabel();
+
+  const CONCURRENCY = 8;
+  const failures = [];
+  let idx = 0;
+  async function worker() {
+    while (idx < targets.length) {
+      const id = targets[idx++];
+      const a = agents.find(x => x.agent_id === id);
+      if (a) {
+        try {
+          const d = await api('/api/evaluate', { agent_id: id });
+          if (d.error) throw new Error(d.error);
+          Object.assign(a, d);
+        } catch (e) { failures.push(e.message); }
+      }
+      done++;
+      setLabel();
+      if (done % 5 === 0 || done === total) render();
+    }
+  }
+  await Promise.all(Array.from({length: Math.min(CONCURRENCY, targets.length)}, worker));
+
+  endBulk(btn, 'Evaluate All');
+  btn.textContent = '⚖ Evaluate All';
+  reportBulkFailures('Evaluation', failures, total);
+  render();
+  if (selectedId) { const a = agents.find(x => x.agent_id === selectedId); if (a) renderDetailScores(a); }
+}
+
+// A bulk run keeps going past failed agents; afterwards say how many failed and why, so a
+// systemic problem (for example an unresolvable judge) doesn't look like a silent success.
+function reportBulkFailures(what, failures, total) {
+  if (!failures.length) return;
+  clearInterval(timer);
+  setLabel(`${what} failed for ${failures.length} of ${total}: ${failures[0]}`);
+  document.getElementById('pulse').className = 'pulse error';
+}
+
+// classifies each agent's security "nature" via the Categorizer agent for the Sankey's Category layer —
+// a bulk trigger (like evaluateAll) since it's an agent invocation per agent, not something to
+// fire automatically on every page load
+async function categorizeAll() {
+  // Resume where an interrupted run stopped: categorize only agents without a category, and
+  // re-categorize everything only when every agent in view already has one.
+  const inView = filteredAgents();
+  const pending = inView.filter(a => !a.category);
+  const targets = (pending.length ? pending : inView).map(a => a.agent_id);
+  if (!targets.length) return;
+  const btn = document.getElementById('categorize-all-btn');
+  startBulk(btn, 'Categorize All');
+  const total = targets.length;
+  let done = 0;
+  const setLabel = () => { btn.innerHTML = `<span class="eval-spinner"></span> Categorizing ${done}/${total}…`; };
+  setLabel();
+
+  const CONCURRENCY = 8;
+  const failures = [];
+  let idx = 0;
+  async function worker() {
+    while (idx < targets.length) {
+      const id = targets[idx++];
+      const a = agents.find(x => x.agent_id === id);
+      if (a) {
+        try {
+          const d = await api('/api/categorize', { agent_id: id });
+          if (d.error) throw new Error(d.error);
+          Object.assign(a, d);
+        } catch (e) { failures.push(e.message); }
+      }
+      done++;
+      setLabel();
+      if (done % 5 === 0 || done === total) render();
+    }
+  }
+  await Promise.all(Array.from({length: Math.min(CONCURRENCY, targets.length)}, worker));
+
+  endBulk(btn, 'Categorize All');
+  btn.textContent = '🧭 Categorize All';
+  reportBulkFailures('Categorization', failures, total);
+  render();
+}
+
+// fetches real trace outcomes for the Sankey's Pass/Fail layer — kept out of the default
+// /api/agents load (traces cost ~450ms x N) so the user opts into it explicitly
+async function loadTracesAll() {
+  // trace history has no relationship to the current time/name/creator filters —
+  // an agent run last week should still surface its traces even if it's filtered
+  // out of the current view, so this always targets every loaded agent
+  const targets = agents.map(a => a.agent_id);
+  if (!targets.length) return;
+  const btn = document.getElementById('load-traces-btn');
+  startBulk(btn, 'Load Traces');
+  const total = targets.length;
+  let done = 0;
+  const setLabel = () => { btn.innerHTML = `<span class="eval-spinner"></span> Loading traces ${done}/${total}…`; };
+  setLabel();
+
+  const CONCURRENCY = 8;
+  let idx = 0;
+  async function worker() {
+    while (idx < targets.length) {
+      const id = targets[idx++];
+      const a = agents.find(x => x.agent_id === id);
+      if (a) {
+        try {
+          const d = await api('/api/agent-traces', undefined, { agent_id: id });
+          if (!d.error) { a._tracesLoaded = true; Object.assign(a, d); }
+        } catch (e) { /* skip this agent, keep going */ }
+      }
+      done++;
+      setLabel();
+      if (done % 5 === 0 || done === total) render();
+    }
+  }
+  await Promise.all(Array.from({length: Math.min(CONCURRENCY, targets.length)}, worker));
+
+  endBulk(btn, 'Load Traces');
+  btn.textContent = '📈 Load Traces';
+  render();
+}
+
+// ── trace modal ───────────────────────────────────────────────────────────────
+
+let _graphRoot = null; // d3 hierarchy root for the currently open trace, kept across expand/collapse
+
+const GRAPH_COLORS = {
+  aw_agent: 'var(--accent2)', llm: 'var(--blue)', tool: 'var(--teal)', kb: 'var(--purple)',
+  aw_agent_response: 'var(--green)', aiplatform_agent: 'var(--orange)',
+};
+function graphColor(t) { return GRAPH_COLORS[t] || 'var(--gray)'; }
+
+async function viewTrace(traceId) {
+  document.getElementById('m-title').textContent = 'Loading trace…';
+  document.getElementById('m-stats').innerHTML = '';
+  document.getElementById('m-body').innerHTML = '<div style="color:var(--text3);padding:20px">Fetching spans…</div>';
+  document.getElementById('modal').style.display = 'flex';
+  try {
+    const d = await api('/api/trace', undefined, { trace_id: traceId });
+    if (d.error) { document.getElementById('m-body').innerHTML = `<div style="color:var(--red);padding:20px">${esc(d.error)}</div>`; return; }
+    document.getElementById('m-title').textContent = `Trace · ${traceId.slice(0,18)}…`;
+    document.getElementById('m-stats').innerHTML = [
+      `<span class="modal-stat"><strong>${d.span_count}</strong> spans</span>`,
+      `<span class="modal-stat"><strong>${d.tool_calls}</strong> tools</span>`,
+      `<span class="modal-stat"><strong>${d.llm_calls}</strong> LLM calls</span>`,
+      d.total_duration_ms ? `<span class="modal-stat"><strong>${(d.total_duration_ms/1000).toFixed(1)}s</strong></span>` : '',
+      d.truncated ? `<span class="modal-stat" title="The full tree exceeds the function response limit">showing <strong>${d.shown_span_count}</strong> of ${d.span_count}</span>` : '',
+    ].join('');
+    _graphRoot = d3.hierarchy(d.tree, n => n.children);
+    renderGraph();
+  } catch(e) {
+    document.getElementById('m-body').innerHTML = `<div style="color:var(--red);padding:20px">${esc(e.message)}</div>`;
+  }
+}
+
+function renderGraph() {
+  const body = document.getElementById('m-body');
+  body.innerHTML = '<div class="g-canvas" id="g-canvas"></div><div class="g-detail" id="g-detail"></div>';
+  const canvas = document.getElementById('g-canvas');
+  if (!_graphRoot) return;
+
+  const NODE_W = 200, NODE_H = 44, DX = 60, DY = 240;
+  d3.tree().nodeSize([DX, DY])(_graphRoot);
+
+  const nodes = _graphRoot.descendants();
+  const links = _graphRoot.links();
+
+  let x0 = Infinity, x1 = -Infinity, maxDepth = 0;
+  nodes.forEach(n => {
+    if (n.x < x0) x0 = n.x;
+    if (n.x > x1) x1 = n.x;
+    if (n.depth > maxDepth) maxDepth = n.depth;
+  });
+  const width  = maxDepth * DY + NODE_W + 40;
+  const height = (x1 - x0) + NODE_H + 40;
+
+  const svg = d3.select(canvas).append('svg')
+    .attr('class', 'gsvg')
+    .attr('width', width)
+    .attr('height', height)
+    .attr('viewBox', [0, 0, width, height]);
+
+  const g = svg.append('g').attr('transform', `translate(${NODE_W / 2 + 20}, ${20 - x0})`);
+
+  g.selectAll('path.glink')
+    .data(links)
+    .join('path')
+    .attr('class', 'glink')
+    .attr('d', d3.linkHorizontal().x(d => d.y).y(d => d.x));
+
+  const node = g.selectAll('g.gnode')
+    .data(nodes)
+    .join('g')
+    .attr('class', 'gnode')
+    .attr('transform', d => `translate(${d.y}, ${d.x})`)
+    .style('cursor', 'pointer')
+    .on('click', (evt, d) => showNodeDetail(d));
+
+  node.append('rect')
+    .attr('class', 'gbubble-rect')
+    .attr('x', -NODE_W / 2).attr('y', -NODE_H / 2)
+    .attr('width', NODE_W).attr('height', NODE_H)
+    .attr('rx', 8)
+    .attr('fill', 'var(--surface2)')
+    .attr('stroke', d => graphColor(d.data.span_type))
+    .attr('stroke-width', d => d.data.id === _selectedNodeId ? 3 : 1.5);
+
+  node.append('rect')
+    .attr('x', -NODE_W / 2).attr('y', -NODE_H / 2)
+    .attr('width', 5).attr('height', NODE_H)
+    .attr('fill', d => graphColor(d.data.span_type));
+
+  node.append('text')
+    .attr('class', 'gbubble-type')
+    .attr('x', -NODE_W / 2 + 14).attr('y', -NODE_H / 2 + 14)
+    .attr('fill', d => graphColor(d.data.span_type))
+    .text(d => (d.data.span_type || '').replace('aiplatform_', '').replace('aw_', ''));
+
+  node.append('text')
+    .attr('class', 'gbubble-label')
+    .attr('x', -NODE_W / 2 + 14).attr('y', -NODE_H / 2 + 29)
+    .text(d => {
+      const label = d.data._label || d.data.name || d.data.span_type || '';
+      return label.length > 24 ? label.slice(0, 23) + '…' : label;
+    })
+    .append('title')
+    .text(d => d.data._label || d.data.name || '');
+
+  node.append('text')
+    .attr('class', 'gbubble-meta')
+    .attr('x', NODE_W / 2 - 12).attr('y', -NODE_H / 2 + 14)
+    .attr('text-anchor', 'end')
+    .text(d => d.data.duration_ms
+      ? (d.data.duration_ms < 1000 ? d.data.duration_ms + 'ms' : (d.data.duration_ms / 1000).toFixed(1) + 's')
+      : '');
+
+  node.filter(d => d.data.status === 'error')
+    .append('circle')
+    .attr('cx', NODE_W / 2 - 12).attr('cy', NODE_H / 2 - 12)
+    .attr('r', 4).attr('fill', 'var(--red)');
+
+  node.filter(d => d.children || d._children)
+    .append('text')
+    .attr('class', 'gbubble-chev')
+    .attr('x', NODE_W / 2 - 16).attr('y', 4)
+    .attr('text-anchor', 'middle')
+    .on('click', (evt, d) => { evt.stopPropagation(); toggleGraphNode(d); })
+    .text(d => d.children ? '−' : '+');
+
+  const stillVisible = nodes.find(n => n.data.id === _selectedNodeId);
+  renderNodeDetailPanel(stillVisible || null);
+}
+
+function toggleGraphNode(d) {
+  if (d.children) { d._children = d.children; d.children = null; }
+  else if (d._children) { d.children = d._children; d._children = null; }
+  else return;
+  renderGraph();
+}
+
+function expandAll() {
+  if (!_graphRoot) return;
+  _graphRoot.descendants().forEach(d => {
+    if (d._children) { d.children = d._children; d._children = null; }
+  });
+  renderGraph();
+}
+
+function collapseAll() {
+  if (!_graphRoot) return;
+  _graphRoot.descendants().forEach(d => {
+    if (d.children) { d._children = d.children; d.children = null; }
+  });
+  renderGraph();
+}
+
+// ── node detail panel ────────────────────────────────────────────────────────
+
+let _selectedNodeId = null;
+
+function showNodeDetail(d) {
+  _selectedNodeId = d.data.id;
+  renderGraph(); // rebuild so the selected node's border highlight applies too
+}
+
+function fmtDuration(ms) {
+  if (!ms) return '—';
+  return ms < 1000 ? ms + 'ms' : (ms / 1000).toFixed(1) + 's';
+}
+
+function fmtMaybeJson(v) {
+  if (v == null) return '—';
+  if (typeof v === 'object') return JSON.stringify(v, null, 2);
+  if (typeof v === 'string') {
+    try { return JSON.stringify(JSON.parse(v), null, 2); } catch(e) { return v; }
+  }
+  return String(v);
+}
+
+function detailBlock(label, val) {
+  return `<div class="gdetail-block">
+    <div class="gdetail-block-label">${esc(label)}</div>
+    <pre class="gdetail-pre">${esc(val)}</pre>
+  </div>`;
+}
+
+function renderNodeDetailPanel(d) {
+  const panel = document.getElementById('g-detail');
+  if (!panel) return;
+  if (!d) { panel.classList.remove('open'); panel.innerHTML = ''; return; }
+
+  const nd    = d.data;
+  const attrs = nd.attributes || {};
+  const rows  = [
+    ['Type',     (nd.span_type || '').replace('aiplatform_', '').replace('aw_', '')],
+    ['Status',   nd.status || '—'],
+    ['Start',    nd.start_time ? new Date(nd.start_time).toLocaleString() : '—'],
+    ['Duration', fmtDuration(nd.duration_ms)],
+  ];
+
+  let extra = '';
+  if (nd.span_type === 'aiplatform_agent') {
+    extra = detailBlock('Prompt Input', nd._prompt || attrs['aw_agent.input'] || '—');
+  } else if (nd.span_type === 'llm') {
+    rows.push(['Model', attrs['llm.model'] || '—']);
+    extra = detailBlock('Output', attrs['llm.output'] || '—');
+  } else if (nd.span_type === 'tool') {
+    rows.push(['Tool', attrs['tool.name'] || '—']);
+    extra = detailBlock('Tool Input', fmtMaybeJson(attrs['tool.input']));
+  } else if (nd.span_type === 'kb') {
+    extra = detailBlock('KB Query', attrs['kb.query'] || '—') + detailBlock('KB Results', fmtMaybeJson(attrs['kb.results']));
+  } else if (nd.span_type === 'aw_agent_response') {
+    rows.push(['Invocation', attrs['aw_agent.invocation_status'] || '—']);
+    if (attrs['cost.agg_credit_cents'] != null) {
+      rows.push(['Cost', (attrs['cost.agg_credit_cents'] / 100).toFixed(2) + ' credits']);
+    }
+    extra = detailBlock('Output', attrs['aw_agent.output'] || '—');
+  } else if (nd.span_type === 'aw_agent') {
+    rows.push(['Agent ID', attrs['aw_agent.id'] || '—']);
+  }
+
+  panel.innerHTML = `
+    <div class="gdetail-head">
+      <span class="gdetail-title">${esc(nd._label || nd.name || nd.span_type)}</span>
+      <button class="gdetail-close" onclick="closeNodeDetail()">✕</button>
+    </div>
+    ${rows.map(([k,v]) => `<div class="gdetail-row"><span class="gdetail-k">${esc(k)}</span><span class="gdetail-v">${esc(String(v))}</span></div>`).join('')}
+    ${extra}
+  `;
+  panel.classList.add('open');
+}
+
+function closeNodeDetail() {
+  _selectedNodeId = null;
+  renderNodeDetailPanel(null);
+}
+
+function closeModal() {
+  document.getElementById('modal').style.display = 'none';
+  _graphRoot = null;
+  _selectedNodeId = null;
+}
+
+// ── init ──────────────────────────────────────────────────────────────────────
+
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeModal(); closeDetail(); } });
+// Apply whatever the console shows right now, then track live theme switches.
+setTheme(consoleTheme());
+const _themeObserver = new MutationObserver(() => setTheme(consoleTheme()));
+_themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+
+window.falconReady.then(() => load()).catch(e => setError('could not connect to the Falcon console (' + e.message + ')'));
+</script>
+</body>
+</html>

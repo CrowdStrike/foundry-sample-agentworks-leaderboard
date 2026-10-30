@@ -1,0 +1,38 @@
+name: AgentWorks Leaderboard Categorize New Agents
+description: Daily run that sends each uncategorized AgentWorks agent to the Categorizer agent, which stores its category for the leaderboard
+parameters: {}
+provision_on_install: true
+trigger:
+    next:
+        - find_pending
+    event: Schedule
+    schedule:
+        time_cycle: 0 6 * * *
+        start_date: ""
+        end_date: ""
+        tz: Etc/UTC
+        skip_concurrent: true
+actions:
+    find_pending:
+        id: functions.categorizer-queue.pending_agents
+        next:
+            - CategorizeEach
+        properties:
+            limit: 25
+        version_constraint: ~0
+loops:
+    CategorizeEach:
+        display: For each pending agent; Sequentially
+        for:
+            input: find_pending.FaaS.categorizer-queue.pending_agents.agents
+            sequential: true
+        trigger:
+            next:
+                - categorize_agent
+        actions:
+            categorize_agent:
+                id: ai_agents.AgentWorks Leaderboard Categorizer
+                properties:
+                    input: ${data['find_pending.FaaS.categorizer-queue.pending_agents.agents.#.message']}
+                version_constraint: ~1
+output_fields: []

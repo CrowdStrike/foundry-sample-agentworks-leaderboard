@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "title": "Leaderboard category",
+  "description": "The workflow category the Categorizer agent assigned to one AgentWorks agent, keyed by agent ID",
+  "required": ["agent_id", "category"],
+  "properties": {
+    "agent_id": { "type": "string", "x-cs-indexable": true },
+    "agent_name": { "type": "string" },
+    "category": {
+      "type": "string",
+      "x-cs-indexable": true,
+      "enum": [
+        "Threat Detection & Triage",
+        "Threat Intelligence",
+        "Investigation & Forensics",
+        "Incident Response",
+        "Vulnerability & Exposure Management",
+        "Identity & Access Security",
+        "Compliance & Reporting",
+        "SOC Automation & Orchestration",
+        "Research & Knowledge Assistant",
+        "Other"
+      ]
+    }
+  },
+  "additionalProperties": true
+}

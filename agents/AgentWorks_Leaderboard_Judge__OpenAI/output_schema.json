@@ -1,0 +1,38 @@
+{
+  "type": "object",
+  "properties": {
+    "scores": {
+      "type": "object",
+      "properties": {
+        "security_problem": {
+          "type": "integer",
+          "description": "1 to 5. Is this targeting a real, high-priority security pain point?"
+        },
+        "right_capabilities": {
+          "type": "integer",
+          "description": "1 to 5. Does it have the tools and data sources to solve the problem end-to-end?"
+        },
+        "analyst_value": {
+          "type": "integer",
+          "description": "1 to 5. Would a SOC analyst, IR responder, or compliance team rely on this day-to-day?"
+        },
+        "impact_potential": {
+          "type": "integer",
+          "description": "1 to 5. At full maturity, how much would this move the needle for a security team?"
+        }
+      },
+      "required": ["security_problem", "right_capabilities", "analyst_value", "impact_potential"],
+      "additionalProperties": false
+    },
+    "total_score": {
+      "type": "integer",
+      "description": "0 to 100, derived holistically from the four subscores and weighted by importance to real security outcomes."
+    },
+    "verdict": {
+      "type": "string",
+      "description": "Two or three plain-language sentences for a CISO: what the agent does, why it matters, and one concrete way it could deliver more value."
+    }
+  },
+  "required": ["scores", "total_score", "verdict"],
+  "additionalProperties": false
+}

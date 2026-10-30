@@ -1,0 +1,48 @@
+name: Sample CI
+on: [ push, pull_request ]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and Test (${{ matrix.function }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        function: [ leaderboard, categorizer-queue ]
+    steps:
+      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8  # v6.0.1
+      - name: Setup Python
+        uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405  # v6.2.0
+        with:
+          python-version: '3.14'
+          cache: 'pip'
+      - name: Install Python dependencies
+        run: |
+          pip install -r requirements.txt
+          pip install pytest==9.0.2
+        working-directory: functions/${{ matrix.function }}
+      - name: Run unit tests
+        run: pytest tests -q
+        working-directory: functions/${{ matrix.function }}
+      - name: Run Python function and verify output
+        run: |
+          python main.py > output.log 2>&1 &
+          PID=$!
+          # Wait for output to appear (with timeout)
+          timeout=30
+          elapsed=0
+          while [ $elapsed -lt $timeout ]; do
+            if grep -q "running at port 8081" output.log; then
+              echo "✅ Application started successfully"
+              exit 0
+            fi
+            sleep 1
+            elapsed=$((elapsed+1))
+          done
+          echo "❌ Application failed to start within $timeout seconds"
+          cat output.log
+          exit 1
+        working-directory: functions/${{ matrix.function }}

@@ -1,0 +1,21 @@
+{
+  "name": "playwright-foundry",
+  "version": "1.0.0",
+  "description": "Playwright E2E tests for foundry-sample-agentworks-leaderboard",
+  "scripts": {
+    "test": "npx playwright test",
+    "test:ui": "npx playwright test --ui",
+    "test:debug": "npx playwright test --debug",
+    "test:verbose": "DEBUG=true npx playwright test --reporter=list"
+  },
+  "keywords": [],
+  "license": "MIT",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "devDependencies": {
+    "@crowdstrike/foundry-playwright": "0.5.5",
+    "@types/node": "25.6.0"
+  }
+}

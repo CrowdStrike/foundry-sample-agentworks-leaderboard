@@ -1,0 +1,241 @@
+name: AgentWorks Leaderboard
+description: Live scoring and AI evaluation dashboard for Charlotte AI AgentWorks agents. Ranks every agent in the CID by a static quality score and an AgentWorks judge agent verdict, with a Sankey category flow and trace viewer.
+logo: images/logo.png
+vendor: ""
+vendor_products: []
+use_case: ""
+manifest_version: "2023-05-09"
+ignored:
+    - .+/node_modules$
+    - .+/node_modules/.+
+    - .+/venv$
+    - .+/venv/.+
+    - .+/tests$
+    - .+/tests/.+
+    - .+/__pycache__$
+    - .+/__pycache__/.+
+ui:
+    homepage: pages.leaderboard
+    extensions: []
+    pages:
+        leaderboard:
+            name: leaderboard
+            description: 'AgentWorks Leaderboard dashboard: ranked agents, judge verdicts, Sankey category flow, and trace viewer'
+            path: ui/pages/leaderboard/src
+            entrypoint: ui/pages/leaderboard/src/index.html
+            content_security_policy:
+                connect-src:
+                    - assets.foundry.crowdstrike.com
+                style-src: []
+                style-src-elem: []
+                script-src: []
+                form-action: []
+                img-src: []
+                media-src: []
+                object-src: []
+            permissions: []
+    dashboards: {}
+    navigation:
+        links:
+            - path: /
+              name: AgentWorks Leaderboard
+              permissions: []
+              ref: pages.leaderboard
+api_integrations: []
+ai:
+    agents:
+        - name: AgentWorks Leaderboard Judge (Anthropic)
+          description: Scores an AgentWorks agent on four security-value dimensions and writes a CISO-friendly verdict. Part of the AgentWorks Leaderboard judge panel (Anthropic model).
+          path: AgentWorks_Leaderboard_Judge__Anthropic
+          model: bedrock.claude-5-sonnet
+          system_prompt: system_prompt.txt
+          input_format: text
+          output_format: json
+          knowledge_bases:
+            - Leaderboard Judging Rubric
+          exposure:
+            workflows:
+                system_action: true
+            charlotte_chat: false
+            agent_as_tool: false
+        - name: AgentWorks Leaderboard Judge (OpenAI)
+          description: Scores an AgentWorks agent on four security-value dimensions and writes a CISO-friendly verdict. Part of the AgentWorks Leaderboard judge panel (OpenAI model).
+          path: AgentWorks_Leaderboard_Judge__OpenAI
+          model: openai.gpt-5.5
+          system_prompt: system_prompt.txt
+          input_format: text
+          output_format: json_with_schema
+          output_schema: output_schema.json
+          knowledge_bases:
+            - Leaderboard Judging Rubric
+          exposure:
+            workflows:
+                system_action: true
+            charlotte_chat: false
+            agent_as_tool: false
+        - name: AgentWorks Leaderboard Judge (NVIDIA)
+          description: Scores an AgentWorks agent on four security-value dimensions and writes a CISO-friendly verdict. Part of the AgentWorks Leaderboard judge panel (NVIDIA model).
+          path: AgentWorks_Leaderboard_Judge__NVIDIA
+          model: bedrock.nemotron-super-3-120b
+          system_prompt: system_prompt.txt
+          input_format: text
+          output_format: json
+          knowledge_bases:
+            - Leaderboard Judging Rubric
+          exposure:
+            workflows:
+                system_action: true
+            charlotte_chat: false
+            agent_as_tool: false
+        - name: AgentWorks Leaderboard Categorizer
+          description: Classifies an AgentWorks agent into one of ten security workflow categories for the AgentWorks Leaderboard Sankey flow
+          path: AgentWorks_Leaderboard_Categorizer
+          model: openai.gpt-5.5
+          system_prompt: system_prompt.txt
+          input_format: text
+          output_format: json_with_schema
+          output_schema: output_schema.json
+          tools:
+            - action:collections.leaderboard_categories.CreateObject
+          exposure:
+            workflows:
+                system_action: true
+            charlotte_chat: false
+            agent_as_tool: false
+    knowledge_bases:
+        - name: Leaderboard Judging Rubric
+          description: Scoring rubric shared by the AgentWorks Leaderboard judges
+          encrypt: false
+          path: Leaderboard_Judging_Rubric
+          files:
+            - judging-rubric.md
+rtr_scripts: []
+collections:
+    - name: leaderboard_evaluations
+      description: Judge panel scores and verdicts for each AgentWorks agent on the leaderboard
+      schema: collections/leaderboard_evaluations.json
+      permissions: []
+      workflow_integration: null
+    - name: leaderboard_settings
+      description: Resolved judge agent IDs and tunables for the AgentWorks Leaderboard
+      schema: collections/leaderboard_settings.json
+      permissions: []
+      workflow_integration: null
+    - name: leaderboard_categories
+      description: Workflow category the Categorizer agent assigned to each AgentWorks agent
+      schema: collections/leaderboard_categories.json
+      permissions: []
+      workflow_integration: null
+      agent_tools_integration:
+        exposed: true
+auth:
+    scopes:
+        - charlotte-ai-agent-definition:read
+        - charlotte-ai-agent-definition:write
+    permissions: {}
+    roles: []
+functions:
+    - name: leaderboard
+      config: null
+      description: 'Backend for the AgentWorks Leaderboard page: lists agents with static scores, fetches traces, and invokes the judge agents'
+      path: functions/leaderboard
+      environment_variables: {}
+      handlers:
+        - name: list_agents
+          description: Ranked agents with static score and stored evaluations
+          method: GET
+          api_path: /api/agents
+          payload_type: ""
+          request_schema: null
+          response_schema: null
+          workflow_integration: null
+          permissions: []
+        - name: agent_traces
+          description: Recent execution stats for one agent
+          method: GET
+          api_path: /api/agent-traces
+          payload_type: ""
+          request_schema: null
+          response_schema: null
+          workflow_integration: null
+          permissions: []
+        - name: trace
+          description: Hierarchical span tree for one trace
+          method: GET
+          api_path: /api/trace
+          payload_type: ""
+          request_schema: null
+          response_schema: null
+          workflow_integration: null
+          permissions: []
+        - name: list_models
+          description: Model IDs available in the CID for the judge agents
+          method: GET
+          api_path: /api/models
+          payload_type: ""
+          request_schema: null
+          response_schema: null
+          workflow_integration: null
+          permissions: []
+        - name: evaluate
+          description: Invoke the judge panel for one agent and store the composite and per-judge verdicts
+          method: POST
+          api_path: /api/evaluate
+          payload_type: ""
+          request_schema: null
+          response_schema: null
+          workflow_integration: null
+          permissions: []
+        - name: categorize
+          description: Invoke the Categorizer agent for one agent and store the category
+          method: POST
+          api_path: /api/categorize
+          payload_type: ""
+          request_schema: null
+          response_schema: null
+          workflow_integration: null
+          permissions: []
+        - name: evaluation
+          description: Stored evaluation record for one agent
+          method: GET
+          api_path: /api/evaluation
+          payload_type: ""
+          request_schema: null
+          response_schema: null
+          workflow_integration: null
+          permissions: []
+      language: python
+      max_exec_duration_seconds: 120
+    - name: categorizer-queue
+      config: null
+      description: Lists AgentWorks agents that the Categorizer has not categorized yet for the scheduled categorize workflow
+      path: functions/categorizer-queue
+      environment_variables: {}
+      handlers:
+        - name: pending_agents
+          description: ""
+          method: POST
+          api_path: /api/pending-agents
+          payload_type: ""
+          request_schema: pending_request.json
+          response_schema: pending_response.json
+          workflow_integration:
+            disruptive: false
+            system_action: true
+            tags:
+                - 6929d4c6d2fe4a89b77c10df27ec7bd5
+                - AgentWorks Leaderboard
+          permissions: []
+      language: python
+      max_exec_duration_seconds: 60
+workflows:
+    - name: AgentWorks Leaderboard Categorize New Agents
+      path: workflows/categorize_workflow.yml
+      permissions: []
+parsers: []
+logscale:
+    saved_searches: []
+lookup_files: []
+docs:
+    path: app_docs
+    entrypoint: README.md
