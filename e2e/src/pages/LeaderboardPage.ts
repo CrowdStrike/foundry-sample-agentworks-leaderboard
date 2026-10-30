@@ -1,4 +1,4 @@
-import { FrameLocator, Page, expect } from '@playwright/test';
+import { FrameLocator, Locator, Page, expect } from '@playwright/test';
 import { AppCatalogPage, BasePage, config } from '@crowdstrike/foundry-playwright';
 
 /**
@@ -41,5 +41,28 @@ export class LeaderboardPage extends BasePage {
       await expect(label).toHaveText(/^(Updated|Error:)/, { timeout: 60000 });
       await expect(label).toHaveText(/^Updated /);
     }, 'Verify agent list loaded');
+  }
+
+  /** Agent rows in the table. Empty when the CID has no agents, which shows the sample-agent guide instead. */
+  agentRows(): Locator {
+    return this.frame().locator('#tbody tr:not(.empty-guide-row):not(.empty-row)');
+  }
+
+  /** The guide shown in place of the table when the CID has no agents to rank. */
+  emptyGuide(): Locator {
+    return this.frame().locator('#tbody .empty-guide');
+  }
+
+  /** Open one of the Top 3, Insights, or Flow panels and wait for it to show. */
+  async openPanel(toggleId: string, panelId: string): Promise<void> {
+    return this.withTiming(async () => {
+      await this.frame().locator(`#${toggleId}`).click();
+      await expect(this.frame().locator(`#${panelId}`)).toHaveClass(/\bopen\b/);
+    }, `Open ${panelId} panel`);
+  }
+
+  /** Type into the agent name filter, which takes a case-insensitive regex. */
+  async filterByName(pattern: string): Promise<void> {
+    await this.frame().locator('#f-name').fill(pattern);
   }
 }

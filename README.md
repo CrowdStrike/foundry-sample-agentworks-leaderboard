@@ -271,7 +271,7 @@ npm test
 
 The tests will:
 1. Install the app
-2. Open the leaderboard and wait for the agent list to load
+2. Open the leaderboard, wait for the agent list to load, and check its stats, panels, name filter, and agent detail drawer
 3. Verify the **AgentWorks Leaderboard Categorize New Agents** workflow renders
 4. Uninstall the app
 

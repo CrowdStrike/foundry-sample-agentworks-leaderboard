@@ -5,9 +5,13 @@ End-to-end tests for the AgentWorks Leaderboard Foundry app using Playwright and
 ## Tests Included
 
 - **Dashboard**: Opens the installed app from the App Catalog, checks the leaderboard table and its **Evaluate All** button render, and waits for the first agent list to load. The refresh label only reads `Updated` after the `leaderboard` function answers, so this also covers the function, its AgentWorks API access, and the collections it reads.
+- **Stats**: Checks the Total Agents tile matches the number of rows in the table, or that the sample-agent guide shows when the CID has no agents.
+- **Panels**: Opens **Top 3**, **Insights**, and **Flow**, and checks each renders its content.
+- **Name filter**: Filters on a name no agent has, checks the table and count update, then clears it.
+- **Detail drawer**: Opens the first agent's drawer, checks its name and scores, and closes it.
 - **Workflow**: Confirms the scheduled **AgentWorks Leaderboard Categorize New Agents** workflow was provisioned on install and renders. It runs daily, so the tests don't execute it.
 
-The tests don't evaluate or categorize agents, since each invocation uses Charlotte AI credits.
+The tests don't evaluate or categorize agents, since each invocation uses Charlotte AI credits. The filter and drawer tests skip when the CID has no agents.
 
 ## Setup
 
@@ -41,7 +45,7 @@ FALCON_AUTH_SECRET=your-mfa-secret
 ## Test Flow
 
 1. **Setup**: Authenticates and installs the app
-2. **Dashboard**: Opens the leaderboard and waits for the agent list
+2. **Dashboard**: Opens the leaderboard, waits for the agent list, and checks the stats, panels, name filter, and detail drawer
 3. **Workflow**: Verifies the categorize workflow renders
 4. **Teardown**: Uninstalls the app
 
