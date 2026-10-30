@@ -132,7 +132,7 @@ flowchart TD
     style Wf fill:#fff3e0,stroke:#e65100,stroke-width:2px,color:#000,font-size:14px
 ```
 
-Things that will bite you when you change it:
+Things to watch for when modifying it:
 
 - The judging rubric lives in `knowledge-bases/Leaderboard_Judging_Rubric/judging-rubric.md`, not in the judges' system prompts.
 - An agent with `output_format: json_with_schema` needs a file named exactly `output_schema.json`, because deploy ignores the manifest's `output_schema:` value. Claude and Nemotron don't support structured output, so those judges use plain `json`.
