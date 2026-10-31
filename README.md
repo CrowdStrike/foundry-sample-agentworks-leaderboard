@@ -161,9 +161,9 @@ Redeploy with `foundry apps deploy --change-type Patch`, then `foundry apps rele
 
 The Playwright tests in `e2e/` don't evaluate or categorize agents, so they don't spend Charlotte AI credits. See [e2e/README.md](e2e/README.md) to run them.
 
-## Credits
+## Acknowledgments
 
-The AgentWorks Leaderboard was created by Mark Guevara as a dashboard for scoring AgentWorks agents, and adapted into this Falcon Foundry sample.
+The AgentWorks Leaderboard was created by Mark Guevara ([@CS-SE-MG](https://github.com/CS-SE-MG)) as a dashboard for scoring AgentWorks agents, and adapted into this Falcon Foundry sample.
 
 ## Foundry resources
 
