@@ -1,9 +1,28 @@
-.idea/
-.DS_Store
-
-# For Python functions
-.venv/
+# Python
 __pycache__/
+*.pyc
+*.pyo
+.Python
+.venv/
+venv/
+env/
+*.egg-info/
 
-# For Go functions
-go.sum
+# Env files — never commit secrets
+.env
+.env.local
+*.env
+
+# Node (UI pages have no build step, but keep tooling out of the tree)
+node_modules/
+
+# Foundry local artifacts
+.pytest_cache/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+.playwright-mcp/

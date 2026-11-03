@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "required": ["agents", "count"],
+  "properties": {
+    "count": {
+      "type": "integer",
+      "description": "Number of agents returned"
+    },
+    "agents": {
+      "type": "array",
+      "description": "AgentWorks agents that have no category yet",
+      "items": {
+        "type": "object",
+        "required": ["agent_id", "message"],
+        "properties": {
+          "agent_id": { "type": "string" },
+          "agent_name": { "type": "string" },
+          "message": {
+            "type": "string",
+            "description": "The user message to send to the Categorizer agent for this agent"
+          }
+        }
+      }
+    }
+  }
+}

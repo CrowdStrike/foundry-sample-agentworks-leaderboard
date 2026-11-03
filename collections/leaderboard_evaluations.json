@@ -1,0 +1,135 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Leaderboard evaluation",
+  "description": "Judge and categorizer results for one AgentWorks agent, keyed by agent_id.",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "agent_id"
+  ],
+  "properties": {
+    "agent_id": {
+      "type": "string",
+      "maxLength": 100,
+      "x-cs-indexable": true
+    },
+    "agent_name": {
+      "type": "string",
+      "maxLength": 200
+    },
+    "total_score": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100,
+      "x-cs-indexable": true
+    },
+    "scores": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "security_problem": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5
+        },
+        "right_capabilities": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5
+        },
+        "analyst_value": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5
+        },
+        "impact_potential": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5
+        }
+      }
+    },
+    "verdict": {
+      "type": "string",
+      "maxLength": 2000
+    },
+    "category": {
+      "type": "string",
+      "maxLength": 100,
+      "x-cs-indexable": true
+    },
+    "evaluated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "categorized_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "cat_invocation_id": {
+      "type": "string",
+      "maxLength": 100
+    },
+    "cat_trace_id": {
+      "type": "string",
+      "maxLength": 100
+    },
+    "judges": {
+      "type": "object",
+      "description": "Per-judge results keyed by judge key (anthropic, openai, nvidia, ...)",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "total_score": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "scores": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "security_problem": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 5
+              },
+              "right_capabilities": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 5
+              },
+              "analyst_value": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 5
+              },
+              "impact_potential": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 5
+              }
+            }
+          },
+          "verdict": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "invocation_id": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "ai_trace_id": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "error": {
+            "type": "string",
+            "maxLength": 500
+          }
+        }
+      }
+    }
+  }
+}
