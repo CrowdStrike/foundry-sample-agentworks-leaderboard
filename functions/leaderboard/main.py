@@ -482,7 +482,7 @@ def _clean_judge_result(result: Any) -> Dict[str, Any]:
 # ── handlers ──────────────────────────────────────────────────────────────────
 
 @FUNC.handler(method="GET", path="/api/agents")
-def list_agents(  # pylint: disable=too-many-locals
+def list_agents(  # pylint: disable=too-many-locals  # joins agents, scores, evaluations, and categories in one pass
     request: Request, _config: Union[Dict[str, Any], None], logger: Logger
 ) -> Response:
     """One page of agents with their static scores, stored evaluations, and categories."""
@@ -530,7 +530,7 @@ def list_agents(  # pylint: disable=too-many-locals
     except AgentWorksError as e:
         logger.error("list_agents: %s", e)
         return _error(502, str(e))
-    except Exception as e:  # pylint: disable=broad-except
+    except Exception as e:  # pylint: disable=broad-except  # report any failure as an error response, never crash the handler
         logger.exception("list_agents failed")
         return _error(500, f"{type(e).__name__}: {e}")
 
@@ -560,13 +560,13 @@ def agent_traces(
     except AgentWorksError as e:
         logger.error("agent_traces %s: %s", agent_id, e)
         return _error(502, str(e))
-    except Exception as e:  # pylint: disable=broad-except
+    except Exception as e:  # pylint: disable=broad-except  # report any failure as an error response, never crash the handler
         logger.exception("agent_traces failed")
         return _error(500, f"{type(e).__name__}: {e}")
 
 
 @FUNC.handler(method="GET", path="/api/trace")
-def trace(  # pylint: disable=too-many-return-statements
+def trace(  # pylint: disable=too-many-return-statements  # one early return per invalid request or empty result
     request: Request, _config: Union[Dict[str, Any], None], logger: Logger
 ) -> Response:
     """Pruned hierarchical span tree for one trace."""
@@ -601,7 +601,7 @@ def trace(  # pylint: disable=too-many-return-statements
     except AgentWorksError as e:
         logger.error("trace %s: %s", trace_id, e)
         return _error(502, str(e))
-    except Exception as e:  # pylint: disable=broad-except
+    except Exception as e:  # pylint: disable=broad-except  # report any failure as an error response, never crash the handler
         logger.exception("trace failed")
         return _error(500, f"{type(e).__name__}: {e}")
 
@@ -618,7 +618,7 @@ def evaluation(
     try:
         record = Store(CustomStorage()).get(EVALUATIONS, agent_id) or {}
         return Response(code=200, body=record)
-    except Exception as e:  # pylint: disable=broad-except
+    except Exception as e:  # pylint: disable=broad-except  # report any failure as an error response, never crash the handler
         logger.exception("evaluation failed")
         return _error(500, f"{type(e).__name__}: {e}")
 
@@ -634,7 +634,7 @@ def list_models(
     except AgentWorksError as e:
         logger.error("list_models: %s", e)
         return _error(502, str(e))
-    except Exception as e:  # pylint: disable=broad-except
+    except Exception as e:  # pylint: disable=broad-except  # report any failure as an error response, never crash the handler
         logger.exception("list_models failed")
         return _error(500, f"{type(e).__name__}: {e}")
 
@@ -651,7 +651,7 @@ def _load_target(ctx: Context, request: Request) -> Tuple[Optional[Dict[str, Any
 
 
 @FUNC.handler(method="POST", path="/api/evaluate")
-def evaluate(  # pylint: disable=too-many-locals
+def evaluate(  # pylint: disable=too-many-locals  # fans out to the judge panel and merges their scores
     request: Request, _config: Union[Dict[str, Any], None], logger: Logger
 ) -> Response:
     """Invoke every judge agent and store the composite and per-judge verdicts."""
@@ -729,13 +729,13 @@ def evaluate(  # pylint: disable=too-many-locals
     except AgentWorksError as e:
         logger.error("evaluate: %s", e)
         return _error(502, str(e))
-    except Exception as e:  # pylint: disable=broad-except
+    except Exception as e:  # pylint: disable=broad-except  # report any failure as an error response, never crash the handler
         logger.exception("evaluate failed")
         return _error(500, f"{type(e).__name__}: {e}")
 
 
 @FUNC.handler(method="POST", path="/api/categorize")
-def categorize(  # pylint: disable=too-many-return-statements
+def categorize(  # pylint: disable=too-many-return-statements  # one return per way the Categorizer reply can fail
     request: Request, _config: Union[Dict[str, Any], None], logger: Logger
 ) -> Response:
     """Invoke the Categorizer agent and return the category it stored with its collection tool.
@@ -768,7 +768,7 @@ def categorize(  # pylint: disable=too-many-return-statements
         return _error(502, str(e))
     except (ValueError, json.JSONDecodeError) as e:
         return _error(502, f"categorizer reply was not valid JSON: {e}")
-    except Exception as e:  # pylint: disable=broad-except
+    except Exception as e:  # pylint: disable=broad-except  # report any failure as an error response, never crash the handler
         logger.exception("categorize failed")
         return _error(500, f"{type(e).__name__}: {e}")
 
