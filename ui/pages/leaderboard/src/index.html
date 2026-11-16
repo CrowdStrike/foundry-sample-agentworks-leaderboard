@@ -1910,9 +1910,14 @@ function toggleGraphNode(d) {
 
 function expandAll() {
   if (!_graphRoot) return;
-  _graphRoot.descendants().forEach(d => {
-    if (d._children) { d.children = d._children; d._children = null; }
-  });
+  // descendants() only walks visible children, so reopening one level exposes the next; repeat until none are folded
+  let reopened;
+  do {
+    reopened = false;
+    _graphRoot.descendants().forEach(d => {
+      if (d._children) { d.children = d._children; d._children = null; reopened = true; }
+    });
+  } while (reopened);
   renderGraph();
 }
 

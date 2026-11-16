@@ -65,4 +65,36 @@ export class LeaderboardPage extends BasePage {
   async filterByName(pattern: string): Promise<void> {
     await this.frame().locator('#f-name').fill(pattern);
   }
+
+  /** Type into the creator filter, which takes a case-insensitive regex. */
+  async filterByCreator(pattern: string): Promise<void> {
+    await this.frame().locator('#f-creator').fill(pattern);
+  }
+
+  /** Type comma-separated name fragments to hide. */
+  async excludeNames(terms: string): Promise<void> {
+    await this.frame().locator('#f-exclude').fill(terms);
+  }
+
+  /** Agent names in table order. */
+  async agentNames(): Promise<string[]> {
+    return (await this.agentRows().locator('.agent-name').allInnerTexts()).map((n) => n.trim());
+  }
+
+  /**
+   * When the selected agent was last judged, from the page's own agent list. The drawer doesn't show it, and the
+   * function returns a new value on every evaluation, so it proves an evaluation ran rather than an old one showing.
+   */
+  async selectedEvaluatedAt(): Promise<string | null> {
+    const frame = this.page.frame({ name: 'portal' });
+    if (!frame) throw new Error('The dashboard iframe is not loaded');
+    // `agents` and `selectedId` are top-level `let`s in the page script, so they're in scope here but not on window.
+    return frame.evaluate('(agents.find((a) => a.agent_id === selectedId) || {}).evaluated_at || null');
+  }
+
+  /** Static scores in table order, read from the Static column (the fifth cell). */
+  async staticScores(): Promise<number[]> {
+    const cells = await this.agentRows().locator('td:nth-child(5) .score-num').allInnerTexts();
+    return cells.map((c) => Number(c.trim()));
+  }
 }

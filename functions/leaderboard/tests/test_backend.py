@@ -1,7 +1,7 @@
 """Tests for the collection store, agent resolution, trace stats, and list paging in main.py,
 against in-memory fakes (no network)."""
 
-# pylint: disable=protected-access,wrong-import-position,import-outside-toplevel,too-few-public-methods
+# pylint: disable=protected-access,wrong-import-position,import-outside-toplevel,too-few-public-methods  # test internals
 
 import sys
 from pathlib import Path
@@ -25,7 +25,8 @@ class FakeStorage:
         self.puts = []
         self.lists = 0
 
-    def GetObject(self, collection_name, object_key):  # noqa: N802  # pylint: disable=invalid-name
+    # pylint: disable-next=invalid-name  # mirrors FalconPy's method name
+    def GetObject(self, collection_name, object_key):  # noqa: N802
         """Return the object as JSON bytes, a 404 if missing, or the configured failure."""
         if self.fail:
             return {"status_code": self.fail, "body": {"errors": ["boom"]}}
@@ -33,7 +34,8 @@ class FakeStorage:
             return {"status_code": 404, "body": {"errors": ["not found"]}}
         return main.json.dumps(self.objects[(collection_name, object_key)]).encode()
 
-    def ListObjects(self, collection_name, limit, start=None):  # noqa: N802  # pylint: disable=invalid-name
+    # pylint: disable-next=invalid-name  # mirrors FalconPy's method name
+    def ListObjects(self, collection_name, limit, start=None):  # noqa: N802
         """Return up to `limit` keys from `start` on, inclusive."""
         self.lists += 1
         keys = sorted(k for c, k in self.objects if c == collection_name)
@@ -41,7 +43,8 @@ class FakeStorage:
             keys = [k for k in keys if k >= start]   # inclusive, like a starting key may be
         return {"status_code": 200, "body": {"resources": keys[:limit]}}
 
-    def PutObject(self, collection_name, object_key, body):  # noqa: N802  # pylint: disable=invalid-name
+    # pylint: disable-next=invalid-name  # mirrors FalconPy's method name
+    def PutObject(self, collection_name, object_key, body):  # noqa: N802
         """Store the object and record the write."""
         self.puts.append((collection_name, object_key, body))
         self.objects[(collection_name, object_key)] = body
@@ -268,7 +271,8 @@ def test_store_keys_pages_past_short_batches_and_evaluations_skip_unstored_agent
     assert store.keys(main.EVALUATIONS) == [f"a{i}" for i in range(5)]
     reads = []
     real_get = storage.GetObject
-    storage.GetObject = lambda collection_name, object_key: reads.append(object_key) or real_get(collection_name, object_key)  # pylint: disable=invalid-name
+    # pylint: disable-next=invalid-name  # replaces FalconPy's GetObject method on the fake
+    storage.GetObject = lambda collection_name, object_key: reads.append(object_key) or real_get(collection_name, object_key)
     assert set(store.evaluations(["a1", "a3", "never"])) == {"a1", "a3"}
     assert sorted(reads) == ["a1", "a3"]   # no read for an agent without a record
 
@@ -340,7 +344,7 @@ class FakeCategorizerAW(FakeAgents):
         """The agent record, or None."""
         return self.agents.get(agent_id)
 
-    def invoke(self, agent_id, prompt, **_):  # pylint: disable=unused-argument
+    def invoke(self, agent_id, prompt, **_):  # pylint: disable=unused-argument  # matches the real client's signature
         """Record the prompt and return a completed invocation with the canned reply."""
         self.prompts.append(prompt)
         return {"id": "inv1", "status": "completed",
