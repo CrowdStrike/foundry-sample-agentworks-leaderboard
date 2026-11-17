@@ -4,7 +4,7 @@ main.py imports the FDK and FalconPy at module level; both are installed for loc
 tests, and nothing here touches the network.
 """
 
-# pylint: disable=wrong-import-position
+# pylint: disable=wrong-import-position  # imports follow the sys.path setup
 
 import sys
 from pathlib import Path

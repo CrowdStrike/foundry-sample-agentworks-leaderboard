@@ -1,6 +1,6 @@
 """Unit tests for the pure helpers: static scoring, span-tree building, judge composite."""
 
-# pylint: disable=wrong-import-position
+# pylint: disable=wrong-import-position  # imports follow the sys.path setup
 
 import sys
 from pathlib import Path

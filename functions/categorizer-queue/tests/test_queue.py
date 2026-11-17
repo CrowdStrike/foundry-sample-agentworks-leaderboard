@@ -1,6 +1,6 @@
 """Unit tests for the Categorizer queue, with fake FalconPy clients (no network)."""
 
-# pylint: disable=wrong-import-position,too-few-public-methods
+# pylint: disable=wrong-import-position,too-few-public-methods  # main is imported after the sys.path setup; fakes are minimal
 
 import random
 import sys
@@ -42,7 +42,8 @@ class FakeStorage:
         self.keys = sorted(keys)
         self.page = page
 
-    def ListObjects(self, collection_name, limit, start=None):  # pylint: disable=invalid-name,unused-argument
+    # pylint: disable-next=invalid-name,unused-argument  # mirrors FalconPy's method name and signature
+    def ListObjects(self, collection_name, limit, start=None):
         """Return keys from `start` on, including `start` itself, like the real API."""
         assert collection_name == main.CATEGORIES
         rest = [k for k in self.keys if start is None or k >= start]   # the start key comes back again

@@ -22,7 +22,7 @@ jobs:
       - name: Install Python dependencies
         run: |
           pip install -r requirements.txt
-          pip install pytest==9.0.2
+          pip install -r ../../.github/requirements-dev.txt
         working-directory: functions/${{ matrix.function }}
       - name: Run unit tests
         run: pytest tests -q

@@ -159,7 +159,7 @@ foundry ui run
 
 Redeploy with `foundry apps deploy --change-type Patch`, then `foundry apps release`. If a deploy fails, the reason is under **Show errors** on the app's page in App manager.
 
-The Playwright tests in `e2e/` don't evaluate or categorize agents, so they don't spend Charlotte AI credits. See [e2e/README.md](e2e/README.md) to run them.
+The Playwright tests in `e2e/` evaluate and categorize one agent each, so a run uses a few cents of Charlotte AI credits in the CID it runs against. See [e2e/README.md](e2e/README.md) to run them.
 
 ## Acknowledgments
 
