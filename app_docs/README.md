@@ -10,7 +10,7 @@ The agent table sorts by static or judge score and filters by name, creator, and
 
 ## Prerequisites
 
-- **Falcon Foundry.** Installing a Foundry app needs a Falcon Foundry subscription, or one of the subscriptions that includes a Foundry app. See [Falcon Foundry requirements](https://docs.crowdstrike.com/access?ft:originId=y3b1305d).
+- **Falcon Insight XDR, Falcon Next-Gen SIEM, or Falcon Foundry.** Any one of these lets you install Foundry apps, with no limit on how many. The base [execution entitlement tier](https://docs.crowdstrike.com/access?ft:originId=oe5fed33) includes 10,000 action executions a month and 1 GB of collection storage.
 - **Charlotte AI with AgentWorks.** The app reads the agents in your CID and runs its own judge and categorizer agents. Each evaluation and categorization uses Charlotte AI credits.
 - **Models.** The judge agents are pinned to `bedrock.claude-5-sonnet`, `openai.gpt-5.5`, and `bedrock.nemotron-super-3-120b`, and the Categorizer to `openai.gpt-5.5`. Whoever deploys the app to your CID checks that those models are offered there (see the project README). A missing model stops the deploy, not the install.
 - **Scopes.** The app asks for **Charlotte AI Agent Definition: read, write** to list agents, read traces, and invoke its judge agents. It needs no API client.
