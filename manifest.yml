@@ -239,3 +239,7 @@ lookup_files: []
 docs:
     path: app_docs
     entrypoint: README.md
+    links:
+        - images/agentworks-agents.png
+        - images/agentworks-leaderboard.png
+        - images/app-catalog-permissions.png

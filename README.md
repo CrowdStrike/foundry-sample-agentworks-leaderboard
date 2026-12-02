@@ -13,6 +13,8 @@ This app is one of several App Templates included in Foundry that you can use to
 
 The AgentWorks Leaderboard ranks the Charlotte AI AgentWorks agents in a CID. Each agent gets a static score from its configuration and execution history. Three judge agents on different model providers (Anthropic, OpenAI, and NVIDIA) score its security value against a shared rubric knowledge base, and a fourth agent sorts agents into categories for a Sankey view. A daily Falcon Fusion workflow categorizes new agents.
 
+[![The AgentWorks Leaderboard, with the stats bar, the time-range slider, and four agents ranked by static score](app_docs/images/agentworks-leaderboard.png)](app_docs/images/agentworks-leaderboard.png)
+
 Installing and using the app is covered in [app_docs/README.md](app_docs/README.md), which the Falcon console shows under **App docs**.
 
 ## Prerequisites

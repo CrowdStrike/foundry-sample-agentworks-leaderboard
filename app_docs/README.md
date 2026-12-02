@@ -4,6 +4,8 @@ A live scoreboard for the Charlotte AI AgentWorks agents in your CID. Every agen
 
 ## What you see
 
+![The AgentWorks Leaderboard, with the stats bar, the time-range slider, and four agents ranked by static score](images/agentworks-leaderboard.png)
+
 The stats bar shows total agents, how many have been judged, the average score, and the current leader, with a gold, silver, and bronze podium below it. An insights panel charts publish status, trace outcomes, and score distribution. The Sankey flow runs Category to Tool to Trace outcome; click any node to filter the table.
 
 The agent table sorts by static or judge score and filters by name, creator, and exclusions. Selecting an agent opens a drawer with the composite judge score, each judge's own score beneath it, the four security dimensions, one verdict per judge, recent trace links, and a re-evaluate button. Any recent execution opens in a trace viewer as a collapsible span tree with per-span details. A time-range slider filters agents by when they were last updated. The table reloads every 60 seconds and pauses while a filter is active.
