@@ -272,6 +272,8 @@ test.describe('AgentWorks Leaderboard: spends Charlotte AI credits', () => {
       await expect(btn).toHaveText('⚖ Evaluate All', { timeout: 120000 });
       await expect(notice).not.toHaveClass(/\bshow\b/);
       await expect(frame.locator('#s-evaluated')).toHaveText('1', { timeout: 30000 });
+      // The test above evaluated this agent moments ago, so the run skips it instead of spending credits again.
+      await expect(frame.locator('#refresh-label')).toContainText('(1 skipped: run recently, try again later)');
     });
   });
 });

@@ -351,7 +351,7 @@ class FakeCategorizerAW(FakeAgents):
                 "conversation": [{"role": "assistant", "content": main.json.dumps({"category": self.reply})}]}
 
 
-def _categorize(monkeypatch, reply, stored=None):
+def _categorize(monkeypatch, reply, stored=None, settings=None):
     """Call the categorize handler for agent a001 with a Categorizer that replies `reply`.
 
     `stored` is the category record the Categorizer's tool call left for a001, if any.
@@ -361,7 +361,7 @@ def _categorize(monkeypatch, reply, stored=None):
 
     storage = FakeStorage({(main.CATEGORIES, "a001"): stored} if stored else None)
     ctx = main.Context.__new__(main.Context)
-    ctx.settings = {"agent_ids": {main.CATEGORIZER_NAME: "cat"}}
+    ctx.settings = {"agent_ids": {main.CATEGORIZER_NAME: "cat"}, **(settings or {})}
     ctx.store = main.Store(storage)
     ctx.aw = FakeCategorizerAW([_agent(1)], reply)
     monkeypatch.setattr(main, "Context", lambda: ctx)
@@ -372,12 +372,17 @@ def _categorize(monkeypatch, reply, stored=None):
 
 
 def test_categorize_returns_the_category_and_leaves_the_write_to_the_agent(monkeypatch):
-    """A valid category is returned, and the Categorizer, not the function, stores it."""
+    """A valid category is returned, and the Categorizer, not the function, stores it: the function's only
+    write keeps the agent's record and adds the time of the successful run."""
     stored = {"agent_id": "a001", "agent_name": "Agent 1", "category": "Incident Response"}
     resp, ctx, storage = _categorize(monkeypatch, "Incident Response", stored)
     assert resp.code == 200 and resp.body == {"category": "Incident Response"}
     assert "- id: a001" in ctx.aw.prompts[0]
-    assert not storage.puts
+    assert len(storage.puts) == 1
+    collection, key, body = storage.puts[0]
+    assert (collection, key) == (main.CATEGORIES, "a001")
+    assert {k: v for k, v in body.items() if k != "categorized_at"} == stored
+    assert body["categorized_at"].endswith("Z")
 
 
 def test_categorize_rejects_a_category_outside_the_taxonomy(monkeypatch):
