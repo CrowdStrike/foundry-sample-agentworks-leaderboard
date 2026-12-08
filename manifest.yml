@@ -79,7 +79,7 @@ ai:
           model: bedrock.nemotron-super-3-120b
           system_prompt: system_prompt.txt
           input_format: text
-          output_format: json
+          output_format: text
           knowledge_bases:
             - Leaderboard Judging Rubric
           exposure:

@@ -137,7 +137,7 @@ flowchart TD
 Things to watch for when modifying it:
 
 - The judging rubric lives in `knowledge-bases/Leaderboard_Judging_Rubric/judging-rubric.md`, not in the judges' system prompts.
-- An agent with `output_format: json_with_schema` needs a file named exactly `output_schema.json`, because deploy ignores the manifest's `output_schema:` value. Claude and Nemotron don't support structured output, so those judges use plain `json`.
+- An agent with `output_format: json_with_schema` needs a file named exactly `output_schema.json`, because deploy ignores the manifest's `output_schema:` value. Claude and Nemotron don't support structured output. The Anthropic judge uses plain `json`, and the NVIDIA judge uses `text`, because Nemotron sometimes writes a sentence before its JSON and AgentWorks fails a `json` reply that isn't pure JSON. The function pulls the JSON out of the reply either way.
 - Agent tools are `<type>:<alias>`, like `action:collections.leaderboard_categories.CreateObject`. Without `action:`, deploy fails with a bare 500.
 - In the workflow, an agent action's outputs follow the agent's output format: the category is `${data['categorize_agent.category']}`, not `.response`. A bad reference deploys fine, then the install fails with no detail.
 - A function called from a workflow needs `--wf-expose` and both schemas when it's created, which is why `categorizer-queue` is its own function.
