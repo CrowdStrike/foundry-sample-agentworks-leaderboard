@@ -13,7 +13,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from main import DEFAULT_JUDGES, _clean_judge_result, compose  # noqa: E402
+from main import DEFAULT_JUDGES, _clean_judge_result, _parse_json, compose  # noqa: E402
 
 
 def _r(total, verdict="v", **scores):
@@ -82,3 +82,19 @@ def test_clean_judge_result_rejects_malformed_shapes_with_value_error(reply):
     """Malformed replies raise ValueError rather than TypeError."""
     with pytest.raises(ValueError):
         _clean_judge_result(reply)
+
+
+def test_parse_json_recovers_a_score_after_leading_prose():
+    """A judge that explains itself before its JSON still yields the score (the NVIDIA judge does)."""
+    reply = ('Based on my analysis using the Leaderboard Judging Rubric:\n\n'
+             '{"scores": {"security_problem": 4, "right_capabilities": 5, "analyst_value": 4, '
+             '"impact_potential": 4}, "total_score": 76, "verdict": "Triages phishing alerts."}')
+    result = _clean_judge_result(_parse_json(reply))
+    assert result["total_score"] == 76
+    assert result["scores"]["right_capabilities"] == 5
+
+
+def test_parse_json_rejects_a_reply_with_no_json():
+    """Prose with no JSON object is an error, not an empty score."""
+    with pytest.raises(ValueError):
+        _parse_json("I could not score this agent.")
