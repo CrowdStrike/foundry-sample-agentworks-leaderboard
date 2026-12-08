@@ -223,7 +223,6 @@ functions:
             disruptive: false
             system_action: true
             tags:
-                - 6929d4c6d2fe4a89b77c10df27ec7bd5
                 - AgentWorks Leaderboard
           permissions: []
       language: python
