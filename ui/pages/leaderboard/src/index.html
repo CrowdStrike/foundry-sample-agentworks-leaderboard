@@ -533,6 +533,8 @@ async function api(path, body, query) {
   if (payload.status_code >= 400 && !data.error) {
     data.error = (payload.errors && payload.errors[0] && payload.errors[0].message) || `HTTP ${payload.status_code}`;
   }
+  // 429: the agent ran recently and its stored result is still current, so this is a skip, not a failure
+  if (payload.status_code === 429) data.cooldown = true;
   return data;
 }
 
@@ -902,7 +904,7 @@ function renderPodium(rows) {
     return;
   }
   podium.innerHTML = top3.map((a,i) => `
-    <div class="podium-card ${MEDAL_CLASSES[i]}" onclick="selectAgent('${a.agent_id}')">
+    <div class="podium-card ${MEDAL_CLASSES[i]}" data-agent-id="${esc(a.agent_id)}" onclick="selectAgent(this.dataset.agentId)">
       <span class="podium-medal">${MEDALS[i]}</span>
       <div class="podium-name" title="${esc(a.agent_name)}">${esc(a.agent_name)||'Unnamed'}</div>
       <div class="podium-sub">${esc(a.created_by||'')}</div>
@@ -1346,7 +1348,7 @@ function render() {
     const statusCls = a.status === 'published' ? 'pub' : 'unp';
     const sel = a.agent_id === selectedId ? ' selected' : '';
     const sub = [a.created_by, (a.model||'').replace(/^[a-z]+\./, '')].filter(Boolean).join(' · ');
-    return `<tr class="${sel}" onclick="selectAgent('${a.agent_id}')">
+    return `<tr class="${sel}" data-agent-id="${esc(a.agent_id)}" onclick="selectAgent(this.dataset.agentId)">
       <td class="rank">${rank}</td>
       <td><div class="agent-name" title="${esc(a.agent_name)}">${esc(a.agent_name)||'Unnamed'}</div>
           <div class="agent-sub" title="${esc(sub)}">${esc(sub)}</div></td>
@@ -1386,14 +1388,14 @@ function tracesCellHtml(a) {
     return `<span class="eval-spinner"></span>`;
   }
   if (!a._tracesLoaded) {
-    return `<button class="btn trace-load-btn" onclick="event.stopPropagation(); loadTraces(agents.find(x=>x.agent_id==='${a.agent_id}'))">⤓ Load</button>`;
+    return `<button class="btn trace-load-btn" data-agent-id="${esc(a.agent_id)}" onclick="event.stopPropagation(); loadTracesFor(this.dataset.agentId)">⤓ Load</button>`;
   }
   return `<div class="trace-cell">
     ${traceStatusBadge(a.last_status)}
     <span class="trace-ts">${fmtRowTimestamp(a.last_run_at) || '<span class="dash">—</span>'}</span>
     <span class="trace-count">(${a.trace_count||0})</span>
     <button class="btn trace-refresh-btn" title="Refresh status"
-      onclick="event.stopPropagation(); loadTraces(agents.find(x=>x.agent_id==='${a.agent_id}'))">↺</button>
+      data-agent-id="${esc(a.agent_id)}" onclick="event.stopPropagation(); loadTracesFor(this.dataset.agentId)">↺</button>
   </div>`;
 }
 
@@ -1422,6 +1424,9 @@ async function loadEvaluation(a) {
     if (d && !d.error) { a._evalLoaded = true; Object.assign(a, d); if (selectedId === a.agent_id) renderDetailScores(a); }
   } catch (e) { /* leave the numeric summary; verdicts just won't show */ }
 }
+
+// Inline handlers pass an agent's id through a data- attribute, never as text inside the handler's code.
+function loadTracesFor(id) { return loadTraces(agents.find(x => x.agent_id === id)); }
 
 async function loadTraces(a) {
   if (!a || a._tracesLoading) return;
@@ -1488,7 +1493,7 @@ function subscoreCard(label, val) {
     `<div class="pip ${i <= val ? 'filled' : ''}" style="--pip-color:${col}"></div>`
   ).join('');
   return `<div class="subscore-card">
-    <div class="subscore-name">${label}</div>
+    <div class="subscore-name">${esc(label)}</div>
     <div class="subscore-pips">${pips}<span class="subscore-val" style="color:${col}">${val ?? '—'}</span></div>
   </div>`;
 }
@@ -1544,11 +1549,12 @@ function renderDetailScores(a) {
   }
 
   html += `<div class="detail-section">
-    <button class="btn primary eval-btn" id="eval-btn-${a.agent_id}"
-      onclick="evaluateAgent('${a.agent_id}')">
+    <button class="btn primary eval-btn" id="eval-btn-${esc(a.agent_id)}"
+      data-agent-id="${esc(a.agent_id)}" onclick="evaluateAgent(this.dataset.agentId)">
       ${hasEval ? '↺ Re-evaluate with Judges' : '⚖ Evaluate with Judges'}
     </button>
     ${a._evalError ? `<div class="reasoning-text" style="color:var(--red)">Evaluation failed: ${esc(a._evalError)}</div>` : ''}
+    ${a._evalNotice ? `<div class="reasoning-text">${esc(a._evalNotice)}</div>` : ''}
   </div>`;
 
   document.getElementById('d-scores').innerHTML = html;
@@ -1560,7 +1566,7 @@ function judgeLabel(key) { return JUDGE_LABELS[key] || key; }
 function scoreRowHtml(label, val, col, reason, max) {
   const pct = val != null ? Math.round(val/max*100) : 0;
   return `<div class="score-row">
-    <span class="score-label">${label}</span>
+    <span class="score-label">${esc(label)}</span>
     <div class="score-bar-lg"><div class="bar-fill" style="width:${pct}%;background:${col}"></div></div>
     <span class="score-num-lg" style="color:${col}">${val != null ? val : '—'}</span>
   </div>` + (reason ? `<div class="reasoning-text">${esc(reason)}</div>` : '');
@@ -1572,7 +1578,7 @@ function renderDetailTraces(a) {
   if (a._tracesLoading) {
     html += `<button class="btn eval-btn" disabled><span class="eval-spinner"></span> Loading…</button>`;
   } else if (!a._tracesLoaded) {
-    html += `<button class="btn eval-btn" onclick="loadTraces(agents.find(x=>x.agent_id==='${a.agent_id}'))">⤓ Load Traces</button>`;
+    html += `<button class="btn eval-btn" data-agent-id="${esc(a.agent_id)}" onclick="loadTracesFor(this.dataset.agentId)">⤓ Load Traces</button>`;
   } else {
     if (a.last_status) {
       html += `<div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
@@ -1585,12 +1591,12 @@ function renderDetailTraces(a) {
     } else {
       traces.forEach(tid => {
         html += `<div class="trace-row">
-          <span class="trace-id">${tid}</span>
-          <button class="btn" onclick="viewTrace('${tid}')">View Trace →</button>
+          <span class="trace-id">${esc(tid)}</span>
+          <button class="btn" data-trace-id="${esc(tid)}" onclick="viewTrace(this.dataset.traceId)">View Trace →</button>
         </div>`;
       });
     }
-    html += `<button class="btn eval-btn" onclick="loadTraces(agents.find(x=>x.agent_id==='${a.agent_id}'))">↺ Refresh Status</button>`;
+    html += `<button class="btn eval-btn" data-agent-id="${esc(a.agent_id)}" onclick="loadTracesFor(this.dataset.agentId)">↺ Refresh Status</button>`;
   }
   html += `</div>`;
   document.getElementById('d-traces').innerHTML = html;
@@ -1602,9 +1608,10 @@ async function evaluateAgent(id) {
   const btn = document.getElementById(`eval-btn-${id}`);
   if (btn) { btn.disabled = true; btn.innerHTML = `<span class="eval-spinner"></span> Evaluating…`; }
   const a = agents.find(x => x.agent_id === id);
-  if (a) a._evalError = null;
+  if (a) { a._evalError = null; a._evalNotice = null; }
   try {
     const d = await api('/api/evaluate', { agent_id: id });
+    if (d.cooldown) { if (a) a._evalNotice = d.error; return; }
     if (d.error) throw new Error(d.error);
     if (a) Object.assign(a, d);
     render();
@@ -1652,7 +1659,7 @@ async function evaluateAll() {
 
   const CONCURRENCY = 8;
   const failures = [];
-  let idx = 0;
+  let idx = 0, skipped = 0;
   async function worker() {
     while (idx < targets.length) {
       const id = targets[idx++];
@@ -1660,8 +1667,10 @@ async function evaluateAll() {
       if (a) {
         try {
           const d = await api('/api/evaluate', { agent_id: id });
-          if (d.error) throw new Error(d.error);
-          Object.assign(a, d);
+          if (d.cooldown) { skipped++; } else {
+            if (d.error) throw new Error(d.error);
+            Object.assign(a, d);
+          }
         } catch (e) { failures.push(e.message); }
       }
       done++;
@@ -1673,17 +1682,22 @@ async function evaluateAll() {
 
   endBulk(btn, 'Evaluate All');
   btn.textContent = '⚖ Evaluate All';
-  reportBulkFailures('Evaluation', failures, total);
+  reportBulkFailures('Evaluation', failures, total, skipped);
   render();
   if (selectedId) { const a = agents.find(x => x.agent_id === selectedId); if (a) renderDetailScores(a); }
 }
 
 // A bulk run keeps going past failed agents; afterwards say how many failed and why, so a
 // systemic problem (for example an unresolvable judge) doesn't look like a silent success.
-function reportBulkFailures(what, failures, total) {
-  if (!failures.length) return;
+function reportBulkFailures(what, failures, total, skipped = 0) {
+  // Agents that ran within the cooldown keep their current result; say so, so the count adds up.
+  const skip = skipped ? ` (${skipped} skipped: run recently, try again later)` : '';
+  if (!failures.length) {
+    if (skipped) setLabel(`${what} done for ${total - skipped} of ${total}${skip}`);
+    return;
+  }
   clearInterval(timer);
-  setLabel(`${what} failed for ${failures.length} of ${total}: ${failures[0]}`);
+  setLabel(`${what} failed for ${failures.length} of ${total}${skip}: ${failures[0]}`);
   document.getElementById('pulse').className = 'pulse error';
 }
 
@@ -1706,7 +1720,7 @@ async function categorizeAll() {
 
   const CONCURRENCY = 8;
   const failures = [];
-  let idx = 0;
+  let idx = 0, skipped = 0;
   async function worker() {
     while (idx < targets.length) {
       const id = targets[idx++];
@@ -1714,8 +1728,10 @@ async function categorizeAll() {
       if (a) {
         try {
           const d = await api('/api/categorize', { agent_id: id });
-          if (d.error) throw new Error(d.error);
-          Object.assign(a, d);
+          if (d.cooldown) { skipped++; } else {
+            if (d.error) throw new Error(d.error);
+            Object.assign(a, d);
+          }
         } catch (e) { failures.push(e.message); }
       }
       done++;
@@ -1727,7 +1743,7 @@ async function categorizeAll() {
 
   endBulk(btn, 'Categorize All');
   btn.textContent = '🧭 Categorize All';
-  reportBulkFailures('Categorization', failures, total);
+  reportBulkFailures('Categorization', failures, total, skipped);
   render();
 }
 

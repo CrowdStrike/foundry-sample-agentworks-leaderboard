@@ -143,7 +143,7 @@ Things to watch for when modifying it:
 - A function called from a workflow needs `--wf-expose` and both schemas when it's created, which is why `categorizer-queue` is its own function.
 - Function responses must stay under 120 KB, so `list_agents` pages and `trace` trims at 110 KB.
 
-Tunables (judge weights, scoring overrides, credit limit, pinned agent IDs) live in the `judge_agents` record of the `leaderboard_settings` collection. `DEFAULT_CONFIG` in `functions/leaderboard/scoring.py` lists the scoring keys.
+Tunables (judge weights, scoring overrides, credit limit, the re-run cooldown, pinned agent IDs) live in the `judge_agents` record of the `leaderboard_settings` collection. `rerun_cooldown_s` (default 300) is how long after a successful evaluation or categorization the same agent can be run again, so repeat calls can't keep spending Charlotte AI credits; set it to 0 to turn the check off. `DEFAULT_CONFIG` in `functions/leaderboard/scoring.py` lists the scoring keys.
 
 ## Development
 

@@ -149,7 +149,7 @@ def pending_agents(
         return Response(code=200, body={"agents": queue, "count": len(queue)})
     except Exception as e:  # pylint: disable=broad-except  # report any failure as an error response, never crash the handler
         logger.exception("pending_agents failed")
-        return Response(code=500, errors=[APIError(code=500, message=f"{type(e).__name__}: {str(e)[:500]}")])
+        return Response(code=500, errors=[APIError(code=500, message=f"unexpected error ({type(e).__name__})")])
 
 
 if __name__ == "__main__":

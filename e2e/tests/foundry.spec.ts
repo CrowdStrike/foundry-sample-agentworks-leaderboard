@@ -85,8 +85,10 @@ test.describe('AgentWorks Leaderboard', () => {
 
     await test.step('updated-time range', async () => {
       await expect(frame.locator('#filters-range-label')).toHaveText('All time');
-      await frame.getByRole('button', { name: '1h', exact: true }).click();
-      // The quick range keeps the last hour of updates, so the label shows a range and at most every agent stays.
+      // Drag the start handle to the end. A quick range like 1h can cover every agent when they were all updated
+      // within the hour, which leaves the filter off, so move the handle itself to narrow the range in any CID.
+      const from = frame.locator('#f-from');
+      await from.fill((await from.getAttribute('max'))!);
       await expect(frame.locator('#filters-range-label')).toContainText('→');
       expect(await leaderboardPage.agentRows().count()).toBeLessThanOrEqual(total);
       await frame.getByRole('button', { name: 'Clear', exact: true }).click();
@@ -264,14 +266,24 @@ test.describe('AgentWorks Leaderboard: spends Charlotte AI credits', () => {
       await expect(labels.filter({ hasText: /^(Uncategorized)$/ })).toHaveCount(0);
     });
 
+    const evalAll = frame.locator('#eval-all-btn');
+    const label = frame.locator('#refresh-label');
+
     await test.step('Evaluate All shows the keep-this-page-open notice', async () => {
-      const btn = frame.locator('#eval-all-btn');
-      await btn.click();
+      await evalAll.click();
       await expect(notice).toHaveClass(/\bshow\b/);
       await expect(notice).toContainText('Keep this page open: Evaluate All');
-      await expect(btn).toHaveText('⚖ Evaluate All', { timeout: 120000 });
+      await expect(evalAll).toHaveText('⚖ Evaluate All', { timeout: 120000 });
       await expect(notice).not.toHaveClass(/\bshow\b/);
+      await expect(label).not.toContainText('Evaluation failed');
       await expect(frame.locator('#s-evaluated')).toHaveText('1', { timeout: 30000 });
+    });
+
+    await test.step('a second Evaluate All skips the agent it just evaluated', async () => {
+      // The run above either evaluated this agent or found it inside the cooldown, so this one spends no credits.
+      await evalAll.click();
+      await expect(evalAll).toHaveText('⚖ Evaluate All', { timeout: 30000 });
+      await expect(label).toHaveText('Evaluation done for 0 of 1 (1 skipped: run recently, try again later)');
     });
   });
 });
