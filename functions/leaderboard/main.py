@@ -22,6 +22,7 @@ Tunables live in the `leaderboard_settings` collection, record `judge_agents`:
   judges        [{key, name, weight, enabled}]  overrides the default panel below (weight 0 mutes a judge)
   scoring       {max: {...}, full: {...}}        overrides scoring.DEFAULT_CONFIG
   credit_cents_limit                              per-invocation Charlotte AI credit cap (>= 100)
+  rerun_cooldown_s                                seconds before an agent can be evaluated or categorized again (300)
   agent_ids     {agent name: agent id}          resolved app agents; set one by hand to pin it
 """
 
@@ -80,6 +81,9 @@ POLL_INTERVAL_S = 2
 POLL_BUDGET_S = 100          # keep under max_exec_duration_seconds (120)
 DEFAULT_CREDIT_CENTS = 100   # the invocation API rejects anything below 100
 MIN_CREDIT_CENTS = 100
+# Each evaluate or categorize spends Charlotte AI credits, so the same agent can't be run again until this many
+# seconds after its last successful run. A failed run sets no stamp, so it can be retried right away.
+DEFAULT_RERUN_COOLDOWN_S = 300
 RESPONSE_BUDGET_BYTES = 110_000   # Foundry caps function responses at 120 KB
 TRACE_ID_RE = re.compile(r"^[A-Za-z0-9-]{1,100}$")
 
@@ -112,9 +116,39 @@ def _query(request: Request, name: str) -> Optional[str]:
     return vals[0] if vals else None
 
 
+def _unexpected(e: Exception) -> str:
+    """What a caller sees for an unexpected failure: the exception type only. The message can name collections,
+    object keys, or upstream errors, so it stays in the log, which already records the full trace."""
+    return f"unexpected error ({type(e).__name__})"
+
+
 def _error(code: int, message: str) -> Response:
     # The UI treats {error} in the body like the old Flask API did; keep both.
     return Response(code=code, body={"error": message}, errors=[APIError(code=code, message=message)])
+
+
+def _cooldown_refusal(last_run: Optional[str], settings: Dict[str, Any], action: str) -> Optional[Response]:
+    """A 429 when the agent's last successful run (an ISO timestamp) is inside the cooldown, else None."""
+    window = max(0, int(settings.get("rerun_cooldown_s", DEFAULT_RERUN_COOLDOWN_S)))
+    if not window or not last_run:
+        return None
+    try:
+        then = datetime.fromisoformat(last_run.replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return None
+    elapsed = (datetime.now(timezone.utc) - then).total_seconds()
+    if elapsed < 0 or elapsed >= window:
+        return None
+    ago, wait = _minutes(elapsed, floor=True), _minutes(window - elapsed)
+    return _error(429, f"{action} {ago} ago. Try again in {wait}.")
+
+
+def _minutes(seconds: float, floor: bool = False) -> str:
+    """seconds as whole minutes for a person: "less than a minute", "1 minute", or "N minutes"."""
+    n = int(seconds // 60) if floor else -(-int(seconds) // 60)
+    if n < 1:
+        return "less than a minute" if floor else "1 minute"
+    return "1 minute" if n == 1 else f"{n} minutes"
 
 
 def _credit_limit(settings: Dict[str, Any]) -> int:
@@ -247,6 +281,11 @@ class Context:
             self.store.save_settings(self.settings)
 
 
+def _agent_name(agent: Dict[str, Any]) -> str:
+    """An /entities/agents/v2 record's display name: its active version's, else the record's own."""
+    return (agent.get("active_version") or {}).get("name") or agent.get("name") or ""
+
+
 def _summarize_agent(agent: Dict[str, Any], scoring_config: Optional[Dict[str, Any]] = None, trace_count: int = 0,
                      version_count: Optional[int] = None) -> Dict[str, Any]:
     """Flatten an /entities/agents/v2 record into the fields the leaderboard UI reads."""
@@ -265,7 +304,7 @@ def _summarize_agent(agent: Dict[str, Any], scoring_config: Optional[Dict[str, A
     scored = static_score(av, trace_count=trace_count, version_count=int(version_count), config=scoring_config)
     return {
         "agent_id": agent.get("id"),
-        "agent_name": av.get("name") or agent.get("name") or "",
+        "agent_name": _agent_name(agent),
         "created_by": created_by,
         "updated_at": av.get("updated_at") or agent.get("updated_at") or av.get("created_at"),
         "status": "published" if (av.get("is_published") or agent.get("published_version_ids")) else "draft",
@@ -532,7 +571,7 @@ def list_agents(  # pylint: disable=too-many-locals  # joins agents, scores, eva
         return _error(502, str(e))
     except Exception as e:  # pylint: disable=broad-except  # report any failure as an error response, never crash the handler
         logger.exception("list_agents failed")
-        return _error(500, f"{type(e).__name__}: {e}")
+        return _error(500, _unexpected(e))
 
 
 @FUNC.handler(method="GET", path="/api/agent-traces")
@@ -562,7 +601,7 @@ def agent_traces(
         return _error(502, str(e))
     except Exception as e:  # pylint: disable=broad-except  # report any failure as an error response, never crash the handler
         logger.exception("agent_traces failed")
-        return _error(500, f"{type(e).__name__}: {e}")
+        return _error(500, _unexpected(e))
 
 
 @FUNC.handler(method="GET", path="/api/trace")
@@ -603,7 +642,7 @@ def trace(  # pylint: disable=too-many-return-statements  # one early return per
         return _error(502, str(e))
     except Exception as e:  # pylint: disable=broad-except  # report any failure as an error response, never crash the handler
         logger.exception("trace failed")
-        return _error(500, f"{type(e).__name__}: {e}")
+        return _error(500, _unexpected(e))
 
 
 @FUNC.handler(method="GET", path="/api/evaluation")
@@ -620,7 +659,7 @@ def evaluation(
         return Response(code=200, body=record)
     except Exception as e:  # pylint: disable=broad-except  # report any failure as an error response, never crash the handler
         logger.exception("evaluation failed")
-        return _error(500, f"{type(e).__name__}: {e}")
+        return _error(500, _unexpected(e))
 
 
 @FUNC.handler(method="GET", path="/api/models")
@@ -636,7 +675,7 @@ def list_models(
         return _error(502, str(e))
     except Exception as e:  # pylint: disable=broad-except  # report any failure as an error response, never crash the handler
         logger.exception("list_models failed")
-        return _error(500, f"{type(e).__name__}: {e}")
+        return _error(500, _unexpected(e))
 
 
 def _load_target(ctx: Context, request: Request) -> Tuple[Optional[Dict[str, Any]], Optional[Response]]:
@@ -645,13 +684,16 @@ def _load_target(ctx: Context, request: Request) -> Tuple[Optional[Dict[str, Any
     if not agent_id:
         return None, _error(400, "agent_id is required in the request body")
     agent = ctx.aw.get_agent(agent_id)
-    if not agent:
+    # The app's own judge and Categorizer agents never appear on the board, so they can't be evaluated or
+    # categorized either: a verdict on one could repeat its instructions. They answer like a missing agent.
+    if not agent or _hidden({"agent_id": agent.get("id"), "agent_name": _agent_name(agent)}, ctx.settings):
         return None, _error(404, f"agent {agent_id} not found")
     return agent, None
 
 
 @FUNC.handler(method="POST", path="/api/evaluate")
-def evaluate(  # pylint: disable=too-many-locals  # fans out to the judge panel and merges their scores
+# pylint: disable-next=too-many-locals,too-many-return-statements  # fans out to the judges; one return per refusal
+def evaluate(
     request: Request, _config: Union[Dict[str, Any], None], logger: Logger
 ) -> Response:
     """Invoke every judge agent and store the composite and per-judge verdicts."""
@@ -660,6 +702,10 @@ def evaluate(  # pylint: disable=too-many-locals  # fans out to the judge panel 
         agent, err = _load_target(ctx, request)
         if err or agent is None:
             return err or _error(404, "agent not found")
+        refusal = _cooldown_refusal((ctx.store.get(EVALUATIONS, agent["id"]) or {}).get("evaluated_at"),
+                                    ctx.settings, "Evaluated")
+        if refusal:
+            return refusal
         judges = ctx.judges()
         if not judges:
             return _error(500, "no judge agents configured")
@@ -731,7 +777,7 @@ def evaluate(  # pylint: disable=too-many-locals  # fans out to the judge panel 
         return _error(502, str(e))
     except Exception as e:  # pylint: disable=broad-except  # report any failure as an error response, never crash the handler
         logger.exception("evaluate failed")
-        return _error(500, f"{type(e).__name__}: {e}")
+        return _error(500, _unexpected(e))
 
 
 @FUNC.handler(method="POST", path="/api/categorize")
@@ -748,6 +794,10 @@ def categorize(  # pylint: disable=too-many-return-statements  # one return per 
         agent, err = _load_target(ctx, request)
         if err or agent is None:
             return err or _error(404, "agent not found")
+        refusal = _cooldown_refusal((ctx.store.get(CATEGORIES, agent["id"]) or {}).get("categorized_at"),
+                                    ctx.settings, "Categorized")
+        if refusal:
+            return refusal
         categorizer_id = ctx.resolve_agent_id(CATEGORIZER_NAME)
         inputs = _judge_inputs(agent, ctx.settings.get("scoring"))
         prompt = CATEGORY_USER.format(agent_id=agent["id"], **inputs)
@@ -760,8 +810,11 @@ def categorize(  # pylint: disable=too-many-return-statements  # one return per 
         category = result.get("category") if isinstance(result, dict) else None
         if category not in CATEGORY_TAXONOMY:
             return _error(502, f"categorizer replied {category!r}, which is not in the taxonomy")
-        if ctx.store.categories([agent["id"]]).get(agent["id"]) != category:
+        record = ctx.store.get(CATEGORIES, agent["id"]) or {}
+        if record.get("agent_id") != agent["id"] or record.get("category") != category:
             return _error(502, f"categorizer replied {category!r} but didn't record it for this agent")
+        # The Categorizer writes the record itself; stamp it only after a confirmed success, so a failed run can retry.
+        ctx.store.put(CATEGORIES, agent["id"], {**record, "categorized_at": _now()})
         return Response(code=200, body={"category": category})
     except AgentWorksError as e:
         logger.error("categorize: %s", e)
@@ -770,7 +823,7 @@ def categorize(  # pylint: disable=too-many-return-statements  # one return per 
         return _error(502, f"categorizer reply was not valid JSON: {e}")
     except Exception as e:  # pylint: disable=broad-except  # report any failure as an error response, never crash the handler
         logger.exception("categorize failed")
-        return _error(500, f"{type(e).__name__}: {e}")
+        return _error(500, _unexpected(e))
 
 
 if __name__ == "__main__":
